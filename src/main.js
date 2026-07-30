@@ -12,11 +12,28 @@ import { javascript } from '@codemirror/lang-javascript'
 import { setDiagnostics } from '@codemirror/lint'
 import { runUserCode, renderScore } from './engine.js'
 import { listProjects, getProject, putProject, deleteProject } from './db.js'
-import { BACH_TEMPLATE, BACH_CMAJOR_TEMPLATE, STARTER_TEMPLATE } from './template.js'
+import bachCMinor from './scores/bach_cminor.js?raw'
+import bachCMajor from './scores/bach_cmajor.js?raw'
+import twinkle from './scores/twinkle.js?raw'
 import { initWave, setWaveAudio, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
 
 const $ = (id) => document.getElementById(id)
+
+const DEMOS = [
+  { name: '巴赫 C 小调前奏曲（纯律）', code: bachCMinor },
+  { name: '巴赫 C 大调前奏曲（纯律）', code: bachCMajor },
+]
+
+const NEW_SONG = `let base_freq = 220 * 2**(3/12)
+let beat_duration = 0.3
+
+let song = [[
+  [1],
+  1, 9/8, 6/5, 4/3, 3/2, 8/5, 9/5, 2,
+  [2], [3/2, 15/8], [2, 5/2],
+]]
+`
 
 const settings = Object.assign(
   { waveMode: 'peak', hoverRender: true },
@@ -27,6 +44,8 @@ function saveSettings() {
 }
 
 let currentId = null
+let currentDemo = null
+let forking = false
 let dirty = false
 let saveTimer = null
 let rendering = false
@@ -54,7 +73,8 @@ const cmExtensions = [
   EditorView.updateListener.of((u) => {
     if (u.docChanged) {
       dirty = true
-      scheduleSave()
+      if (currentDemo != null) forkDemo()
+      else scheduleSave()
     }
   }),
   EditorView.theme({
@@ -142,47 +162,70 @@ async function refreshList() {
 }
 
 async function openProject(id) {
-  if (id === currentId) return
+  if (id === currentId && currentDemo == null) return
   await saveCurrent()
   const p = await getProject(id)
   if (!p) return
   currentId = id
+  currentDemo = null
   setCode(p.code)
   clearTimeout(saveTimer)
+  renderDemoList()
   await refreshList()
+}
+
+async function openDemo(i) {
+  if (currentDemo === i) return
+  await saveCurrent()
+  currentId = null
+  currentDemo = i
+  setCode(DEMOS[i].code)
+  clearTimeout(saveTimer)
+  renderDemoList()
+  await refreshList()
+}
+
+async function forkDemo() {
+  if (forking || currentDemo == null) return
+  forking = true
+  const demo = DEMOS[currentDemo]
+  currentDemo = null
+  const projects = await listProjects()
+  let n = 0
+  for (const p of projects) {
+    if (p.name.startsWith(demo.name + ' - ')) {
+      const k = +p.name.slice(demo.name.length + 3)
+      if (Number.isInteger(k)) n = Math.max(n, k)
+    }
+  }
+  currentId = await putProject({ name: demo.name + ' - ' + (n + 1), code: getCode(), mtime: Date.now() })
+  forking = false
+  renderDemoList()
+  await refreshList()
+}
+
+function renderDemoList() {
+  const ul = $('demo-list')
+  ul.innerHTML = ''
+  DEMOS.forEach((d, i) => {
+    const li = document.createElement('li')
+    li.className = 'px-3 py-2 cursor-pointer border-b border-gray-100 truncate ' +
+      (i === currentDemo ? 'bg-gray-200' : 'hover:bg-gray-100')
+    li.textContent = d.name
+    li.onpointerdown = (e) => { if (e.button === 0) openDemo(i) }
+    ul.appendChild(li)
+  })
 }
 
 async function init() {
   let projects = await listProjects()
   if (projects.length === 0) {
-    await putProject({ name: '巴赫 C 小调前奏曲（纯律）', code: BACH_TEMPLATE, mtime: Date.now() })
-    projects = await listProjects()
-  }
-  const VAR_NAMES = /^(base_freq|beat_duration|edo|song|wavetables|sustain_beats|decay_per_second|attack_cycles|release_beats|accent|final_fade_notes)(\s*=)/gm
-  let migrated = false
-  for (const p of projects) {
-    let code = p.code
-    if (p.name === '巴赫 C 小调前奏曲（纯律）' && !code.includes('let base_freq')) {
-      code = BACH_TEMPLATE
-    } else if (p.name === '巴赫 C 大调前奏曲（纯律）' && !code.includes('let base_freq')) {
-      code = BACH_CMAJOR_TEMPLATE
-    } else {
-      code = code.replace(VAR_NAMES, 'let $1$2')
-    }
-    if (code === p.code) continue
-    p.code = code
-    p.mtime = Date.now()
-    await putProject(p)
-    migrated = true
-  }
-  if (migrated) projects = await listProjects()
-  const cmajorName = '巴赫 C 大调前奏曲（纯律）'
-  if (!projects.some((p) => p.name === cmajorName)) {
-    await putProject({ name: cmajorName, code: BACH_CMAJOR_TEMPLATE, mtime: Date.now() })
+    await putProject({ name: '小星星', code: twinkle, mtime: Date.now() })
     projects = await listProjects()
   }
   currentId = projects[0].id
   setCode(projects[0].code)
+  renderDemoList()
   await refreshList()
 }
 
@@ -285,23 +328,27 @@ $('btn-sidebar').onpointerdown = (e) => {
 $('btn-new').onpointerdown = async (e) => {
   if (e.button !== 0) return
   await saveCurrent()
-  const id = await putProject({ name: '未命名乐谱', code: STARTER_TEMPLATE, mtime: Date.now() })
+  const id = await putProject({ name: '未命名乐谱', code: NEW_SONG, mtime: Date.now() })
   currentId = id
-  setCode(STARTER_TEMPLATE)
+  currentDemo = null
+  setCode(NEW_SONG)
+  renderDemoList()
   await refreshList()
 }
 
 const TAB_ON = 'w-7 h-7 flex items-center justify-center bg-gray-200'
 const TAB_OFF = 'w-7 h-7 flex items-center justify-center hover:bg-gray-100'
 function setTab(tab) {
-  const files = tab === 'files'
-  $('tab-files').className = files ? TAB_ON : TAB_OFF
-  $('tab-settings').className = files ? TAB_OFF : TAB_ON
-  $('file-list').style.display = files ? '' : 'none'
-  $('btn-new').style.display = files ? '' : 'none'
-  $('settings').style.display = files ? 'none' : 'flex'
+  $('tab-files').className = tab === 'files' ? TAB_ON : TAB_OFF
+  $('tab-demos').className = tab === 'demos' ? TAB_ON : TAB_OFF
+  $('tab-settings').className = tab === 'settings' ? TAB_ON : TAB_OFF
+  $('file-list').style.display = tab === 'files' ? '' : 'none'
+  $('btn-new').style.display = tab === 'files' ? '' : 'none'
+  $('demo-list').style.display = tab === 'demos' ? '' : 'none'
+  $('settings').style.display = tab === 'settings' ? 'flex' : 'none'
 }
 $('tab-files').onpointerdown = () => setTab('files')
+$('tab-demos').onpointerdown = () => setTab('demos')
 $('tab-settings').onpointerdown = () => setTab('settings')
 
 for (const r of document.querySelectorAll('input[name=wavemode]')) {
@@ -334,9 +381,9 @@ $('ctx-delete').onpointerdown = async (e) => {
     currentId = null
     const rest = await listProjects()
     if (rest.length === 0) {
-      const id = await putProject({ name: '未命名乐谱', code: STARTER_TEMPLATE, mtime: Date.now() })
+      const id = await putProject({ name: '小星星', code: twinkle, mtime: Date.now() })
       currentId = id
-      setCode(STARTER_TEMPLATE)
+      setCode(twinkle)
     } else {
       currentId = rest[0].id
       setCode(rest[0].code)
@@ -414,3 +461,4 @@ init().then(() => {
 window.__render = doRender
 window.__getStatus = () => $('status').textContent + '|' + $('error').textContent
 window.__player = player
+window.__editor = editor

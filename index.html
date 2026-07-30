@@ -12,12 +12,14 @@
       <div class="flex items-center gap-1 px-2 py-1.5 border-b border-gray-200">
         <div class="flex bg-gray-50 rounded-lg border border-gray-500 overflow-hidden">
           <button id="tab-files" class="w-7 h-7 flex items-center justify-center bg-gray-200" title="乐谱列表">📂</button>
+          <button id="tab-demos" class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="示例乐谱">📚</button>
           <button id="tab-settings" class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="设置">⚙️</button>
         </div>
         <span class="flex-1"></span>
         <button id="btn-new" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="新建乐谱">＋</button>
       </div>
       <ul id="file-list" class="flex-1 overflow-y-auto"></ul>
+      <ul id="demo-list" style="display:none" class="flex-1 overflow-y-auto"></ul>
       <div id="settings" style="display:none" class="flex-1 overflow-y-auto px-3 py-3 flex-col gap-3">
         <div>
           <div class="font-bold mb-1">波形柱子</div>
