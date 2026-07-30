@@ -158,23 +158,26 @@ async function init() {
     await putProject({ name: '巴赫 C 小调前奏曲（纯律）', code: BACH_TEMPLATE, mtime: Date.now() })
     projects = await listProjects()
   }
-  const cminorName = '巴赫 C 小调前奏曲（纯律）'
-  const oldCMinor = projects.find((p) => p.name === cminorName && p.code.includes('\n    [1],'))
-  if (oldCMinor) {
-    oldCMinor.code = BACH_TEMPLATE
-    oldCMinor.mtime = Date.now()
-    await putProject(oldCMinor)
-    projects = await listProjects()
+  const VAR_NAMES = /^(base_freq|beat_duration|edo|song|wavetables|sustain_beats|decay_per_second|attack_cycles|release_beats|accent|final_fade_notes)(\s*=)/gm
+  let migrated = false
+  for (const p of projects) {
+    let code = p.code
+    if (p.name === '巴赫 C 小调前奏曲（纯律）' && !code.includes('let base_freq')) {
+      code = BACH_TEMPLATE
+    } else if (p.name === '巴赫 C 大调前奏曲（纯律）' && !code.includes('let base_freq')) {
+      code = BACH_CMAJOR_TEMPLATE
+    } else {
+      code = code.replace(VAR_NAMES, 'let $1$2')
+    }
+    if (code === p.code) continue
+    p.code = code
+    p.mtime = Date.now()
+    await putProject(p)
+    migrated = true
   }
+  if (migrated) projects = await listProjects()
   const cmajorName = '巴赫 C 大调前奏曲（纯律）'
-  const oldCMajor = projects.find((p) => p.name === cmajorName &&
-    (p.code.includes('buildWavetableRaw') || !p.code.includes('  1, 5/4')))
-  if (oldCMajor) {
-    oldCMajor.code = BACH_CMAJOR_TEMPLATE
-    oldCMajor.mtime = Date.now()
-    await putProject(oldCMajor)
-    projects = await listProjects()
-  } else if (!projects.some((p) => p.name === cmajorName)) {
+  if (!projects.some((p) => p.name === cmajorName)) {
     await putProject({ name: cmajorName, code: BACH_CMAJOR_TEMPLATE, mtime: Date.now() })
     projects = await listProjects()
   }
@@ -213,7 +216,7 @@ async function doRender() {
   const t0 = performance.now()
   try {
     const vars = runUserCode(code)
-    const { audio } = renderScore(vars)
+    const { audio } = await renderScore(vars)
     player.loadAudio(audio)
     setWaveAudio(audio)
     syncPlayBtn()

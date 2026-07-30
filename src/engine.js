@@ -42,7 +42,7 @@ export function runUserCode(code) {
     'sustain_beats', 'decay_per_second', 'attack_cycles', 'release_beats', 'accent', 'final_fade_notes']
   const tail = '\n;return {' +
     names.map((n) => n + ': typeof ' + n + ' == "undefined" ? undefined : ' + n).join(',') + '}'
-  const fn = new Function('buildWavetable', code + tail)
+  const fn = new Function('buildWavetable', '"use strict";\n' + code + tail)
   return fn(buildWavetable)
 }
 
@@ -131,7 +131,7 @@ function getEnv(cache, n, attack, release, decayPerSec) {
   return e
 }
 
-export function renderScore(vars) {
+export async function renderScore(vars) {
   if (!Array.isArray(vars.song) || vars.song.length === 0 || !Array.isArray(vars.song[0])) {
     throw new Error('需要定义 song = [[...], ...]（每个内层数组是一个声部）')
   }
@@ -155,25 +155,34 @@ export function renderScore(vars) {
   const audio = new Float64Array(plan.total)
   const envCache = new Map()
 
-  for (const nt of plan.notes) {
-    const wt = wts[nt.part % wts.length]
-    const L = wt.length - 1
-    const attack = attackCycles != null
-      ? Math.max(1, Math.round(SR / nt.freq * attackCycles))
-      : 50
-    const env = getEnv(envCache, nt.nSamp, attack, release, decayPerSec)
-    const inc = L * nt.freq / SR
-    const start = nt.start
-    const acc = nt.gain
-    const n = nt.nSamp
-    let ph = 0
-    for (let i = 0; i < n; i++) {
-      const i0 = ph | 0
-      const a = wt[i0]
-      audio[start + i] += (a + (ph - i0) * (wt[i0 + 1] - a)) * env[i] * acc
-      ph += inc
-      if (ph >= L) ph -= L
+  const mc = new MessageChannel()
+  const tick = () => new Promise((r) => { mc.port1.onmessage = r; mc.port2.postMessage(0) })
+  try {
+    let done = 0
+    for (const nt of plan.notes) {
+      const wt = wts[nt.part % wts.length]
+      const L = wt.length - 1
+      const attack = attackCycles != null
+        ? Math.max(1, Math.round(SR / nt.freq * attackCycles))
+        : 50
+      const env = getEnv(envCache, nt.nSamp, attack, release, decayPerSec)
+      const inc = L * nt.freq / SR
+      const start = nt.start
+      const acc = nt.gain
+      const n = nt.nSamp
+      let ph = 0
+      for (let i = 0; i < n; i++) {
+        const i0 = ph | 0
+        const a = wt[i0]
+        audio[start + i] += (a + (ph - i0) * (wt[i0 + 1] - a)) * env[i] * acc
+        ph += inc
+        if (ph >= L) ph -= L
+      }
+      if (++done % 50 === 0) await tick()
     }
+  } finally {
+    mc.port1.close()
+    mc.port2.close()
   }
 
   const head = Math.min(10000, audio.length)
