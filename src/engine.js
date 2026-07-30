@@ -76,23 +76,30 @@ function planNotes(song, opt) {
     let duration = beat
     for (let i = 0; i < part.length; i++) {
       let item = part[i]
+      const where = '第 ' + (p + 1) + ' 声部第 ' + (i + 1) + ' 项'
       if (Array.isArray(item) && item.length === 1) {
+        if (typeof item[0] !== 'number' || !isFinite(item[0])) {
+          throw new Error(where + '的时值标记是 ' + String(item[0]) + '，检查一下附近是不是漏了逗号')
+        }
         duration = item[0] * beat
         continue
       }
       if (item !== null && typeof item === 'object' && !Array.isArray(item)) continue
+      if (item === undefined || (typeof item === 'number' && !isFinite(item))) {
+        throw new Error(where + ' 是 ' + String(item) + '，检查一下附近是不是漏了逗号')
+      }
       if (typeof item === 'number') item = [item]
-      if (!Array.isArray(item)) throw new Error('第 ' + (p + 1) + ' 声部第 ' + (i + 1) + ' 项不是数字或数组')
+      if (!Array.isArray(item)) throw new Error(where + ' 不是数字或数组')
       for (const ratio of item) {
         if (typeof ratio !== 'number' || !isFinite(ratio)) {
-          throw new Error('第 ' + (p + 1) + ' 声部第 ' + (i + 1) + ' 项包含非数字')
+          throw new Error(where + ' 包含 ' + String(ratio) + '，检查一下附近是不是漏了逗号')
         }
         if (ratio === 0) continue
-        if (ratio < 0) throw new Error('第 ' + (p + 1) + ' 声部第 ' + (i + 1) + ' 项是负数')
+        if (ratio < 0) throw new Error(where + ' 是负数')
         const noteDur = duration + sustainBeats * beat
         const freq = baseFreq * approx(ratio, edo)
         if (freq > 220 * 16) {
-          throw new Error('第 ' + (p + 1) + ' 声部第 ' + (i + 1) + ' 项：频率 ' + freq.toFixed(1) + ' Hz 超过上限 3520 Hz')
+          throw new Error(where + '：频率 ' + freq.toFixed(1) + ' Hz 超过上限 3520 Hz')
         }
         const nSamp = Math.floor(SR * noteDur)
         let gain = 1
