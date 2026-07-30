@@ -34,36 +34,36 @@ let dragging = false
 let dragFrac = 0
 
 const cmExtensions = [
-    Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { doRender(); return true } }])),
-    lineNumbers(),
-    highlightActiveLineGutter(),
-    highlightSpecialChars(),
-    history(),
-    drawSelection(),
-    dropCursor(),
-    EditorState.allowMultipleSelections.of(true),
-    indentOnInput(),
-    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-    bracketMatching(),
-    rectangularSelection(),
-    crosshairCursor(),
-    highlightActiveLine(),
-    highlightSelectionMatches(),
-    keymap.of([...defaultKeymap, ...searchKeymap, ...historyKeymap]),
-    javascript(),
-    EditorView.updateListener.of((u) => {
-      if (u.docChanged) {
-        dirty = true
-        scheduleSave()
-      }
-    }),
-    EditorView.theme({
-      '&': { height: '100%', fontSize: '1.125rem', backgroundColor: '#ffffff' },
-      '&.cm-focused': { outline: 'none' },
-      '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
-      '.cm-gutters': { backgroundColor: '#fafafa', color: '#a3a3a3' },
-      '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 10px' },
-    }),
+  Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { doRender(); return true } }])),
+  lineNumbers(),
+  highlightActiveLineGutter(),
+  highlightSpecialChars(),
+  history(),
+  drawSelection(),
+  dropCursor(),
+  EditorState.allowMultipleSelections.of(true),
+  indentOnInput(),
+  syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+  bracketMatching(),
+  rectangularSelection(),
+  crosshairCursor(),
+  highlightActiveLine(),
+  highlightSelectionMatches(),
+  keymap.of([...defaultKeymap, ...searchKeymap, ...historyKeymap]),
+  javascript(),
+  EditorView.updateListener.of((u) => {
+    if (u.docChanged) {
+      dirty = true
+      scheduleSave()
+    }
+  }),
+  EditorView.theme({
+    '&': { height: '100%', fontSize: '1.125rem', backgroundColor: '#ffffff' },
+    '&.cm-focused': { outline: 'none' },
+    '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
+    '.cm-gutters': { backgroundColor: '#fafafa', color: '#a3a3a3' },
+    '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 10px' },
+  }),
 ]
 
 const editor = new EditorView({
@@ -158,6 +158,14 @@ async function init() {
     await putProject({ name: '巴赫 C 小调前奏曲（纯律）', code: BACH_TEMPLATE, mtime: Date.now() })
     projects = await listProjects()
   }
+  const cminorName = '巴赫 C 小调前奏曲（纯律）'
+  const oldCMinor = projects.find((p) => p.name === cminorName && p.code.includes('\n    [1],'))
+  if (oldCMinor) {
+    oldCMinor.code = BACH_TEMPLATE
+    oldCMinor.mtime = Date.now()
+    await putProject(oldCMinor)
+    projects = await listProjects()
+  }
   const cmajorName = '巴赫 C 大调前奏曲（纯律）'
   const oldCMajor = projects.find((p) => p.name === cmajorName &&
     (p.code.includes('buildWavetableRaw') || !p.code.includes('  1, 5/4')))
@@ -194,12 +202,18 @@ async function doRender() {
   setStatus('↻ …')
   const btn = $('btn-render')
   btn.disabled = true
-  await new Promise((r) => setTimeout(r, 20))
+  cancelLoop()
+  if (player.isPlaying()) {
+    player.pause()
+    syncPlayBtn()
+    await new Promise((r) => setTimeout(r, 40))
+  } else {
+    await new Promise((r) => setTimeout(r, 20))
+  }
   const t0 = performance.now()
   try {
     const vars = runUserCode(code)
     const { audio } = renderScore(vars)
-    cancelLoop()
     player.loadAudio(audio)
     setWaveAudio(audio)
     syncPlayBtn()
