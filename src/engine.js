@@ -18,6 +18,14 @@ export function buildWavetable(partials) {
   return w
 }
 
+export function shiftPitch(part, multiple) {
+  return part.map((it) => {
+    if (typeof it === 'number') return it * multiple
+    if (Array.isArray(it) && it.length >= 2) return it.map((x) => x * multiple)
+    return it
+  })
+}
+
 let _defaultWt = null
 function defaultWavetable() {
   if (_defaultWt) return _defaultWt
@@ -42,8 +50,8 @@ export function runUserCode(code) {
     'sustain_beats', 'decay_per_second', 'attack_cycles', 'release_beats', 'accent', 'final_fade_notes']
   const tail = '\n;return {' +
     names.map((n) => n + ': typeof ' + n + ' == "undefined" ? undefined : ' + n).join(',') + '}'
-  const fn = new Function('buildWavetable', '"use strict";\n' + code + tail)
-  return fn(buildWavetable)
+  const fn = new Function('buildWavetable', 'shiftPitch', '"use strict";\n' + code + tail)
+  return fn(buildWavetable, shiftPitch)
 }
 
 function approx(ratio, edo) {

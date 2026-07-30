@@ -178,8 +178,4 @@ let song = [[
   3/4, 6/5, 9/8, 6/5, 4/3, 6/5, 9/8, 6/5
 ]]
 
-for (let i = 0; i < song[1].length; i++) {
-  const it = song[1][i]
-  if (typeof it == 'number') song[1][i] = it / 2
-  else if (Array.isArray(it) && it.length >= 2) song[1][i] = it.map(x => x / 2)
-}
+song[1] = shiftPitch(song[1], 1/2)
