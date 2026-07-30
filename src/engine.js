@@ -4,11 +4,13 @@ export const SR = 44100
 const WT_LEN = 2000
 const DECAY_BASE = 4 * SR - 1
 
+// 纯粹的傅里叶求和：wavetable[i] = Σ partials[h] * sin(2π h i / N)，不做任何隐藏缩放。
+// 谁的曲子需要谐波衰减（比如 1/h^0.1），自己在算 partials 字典时显式乘上去。
 export function buildWavetable(partials) {
   const w = new Float64Array(WT_LEN)
   for (const k in partials) {
     const h = +k
-    const a = partials[k] / Math.pow(h, 0.1)
+    const a = partials[k]
     for (let i = 0; i < WT_LEN; i++) {
       w[i] += a * Math.sin(2 * Math.PI * h * i / (WT_LEN - 1))
     }
@@ -25,6 +27,7 @@ function defaultWavetable() {
   let s = 0
   for (const k in piano) s += piano[k]
   for (const k in piano) piano[k] /= s
+  for (const k in piano) piano[k] /= Math.pow(+k, 0.1)
   _defaultWt = buildWavetable(piano)
   return _defaultWt
 }
@@ -120,12 +123,81 @@ function getEnv(cache, n) {
   return e
 }
 
+// 扁平乐谱：song = [ratio, ratio, ...]（不分声部），固定音符时长，
+// 结尾渐弱靠与末尾的距离衰减，而不是 [n] 时长标记
+function renderFlatWavetable(vars) {
+  const baseFreq = vars.base_freq ?? 220 * Math.pow(2, 3 / 12)
+  const beat = vars.beat_duration ?? 0.144
+  const edo = vars.edo ?? null
+  const song = vars.song
+  let wts = vars.wavetables
+  if (!wts || !wts.length) wts = [defaultWavetable()]
+  const wt = padWt(wts[0])
+  const L = wt.length - 1
+
+  const noteDur = 6 * beat
+  const nSamp = Math.floor(SR * noteDur)
+  const total = Math.floor(SR * beat * (song.length + 9))
+  const audio = new Float64Array(total)
+  let noteCount = 0
+
+  for (let i = 0; i < song.length; i++) {
+    let ratio = song[i]
+    if (typeof ratio !== 'number' || !isFinite(ratio)) {
+      throw new Error('第 ' + (i + 1) + ' 项不是数字')
+    }
+    ratio = approx(ratio, edo)
+    if (ratio === 0) continue
+    const freq = baseFreq * ratio
+    if (freq > 261 * 80) {
+      throw new Error('第 ' + (i + 1) + ' 项：频率 ' + freq.toFixed(1) + ' Hz 超过上限')
+    }
+    noteCount++
+
+    const wave = new Float64Array(nSamp)
+    const inc = L * freq / SR
+    let ph = 0
+    for (let s = 0; s < nSamp; s++) {
+      const i0 = ph | 0
+      const a = wt[i0]
+      wave[s] = a + (ph - i0) * (wt[i0 + 1] - a)
+      ph += inc
+      if (ph >= L) ph -= L
+    }
+
+    const attack = Math.max(1, Math.min(nSamp, Math.round(SR / freq * 0.5)))
+    for (let s = 0; s < attack; s++) wave[s] *= s / Math.max(1, attack - 1)
+    const decayLen = Math.min(nSamp, Math.round(4 * beat * SR))
+    for (let s = 0; s < decayLen; s++) {
+      wave[nSamp - decayLen + s] *= 1 - s / Math.max(1, decayLen - 1)
+    }
+    const decayStep = Math.pow(0.16, 1 / SR)
+    let g = 1
+    for (let s = 0; s < nSamp; s++) { wave[s] *= g; g *= decayStep }
+
+    const dist = (song.length - i) / 16
+    if (dist <= 1) {
+      const g = (dist + 0.7) / 2
+      for (let s = 0; s < nSamp; s++) wave[s] *= g
+    }
+
+    const start = Math.floor(i * SR * beat)
+    const end = Math.min(total, start + nSamp)
+    for (let s = 0; s < end - start; s++) audio[start + s] += wave[s]
+  }
+
+  return { audio, noteCount, seconds: audio.length / SR }
+}
+
 export function renderScore(vars) {
   const baseFreq = vars.base_freq ?? 220 * Math.pow(2, 3 / 12)
   const beat = vars.beat_duration ?? 0.144
   const edo = vars.edo ?? null
   if (!Array.isArray(vars.song) || vars.song.length === 0) {
     throw new Error('需要定义 song = [[...], ...]（每个内层数组是一个声部）')
+  }
+  if (typeof vars.song[0] === 'number') {
+    return renderFlatWavetable(vars)
   }
   let wts = vars.wavetables
   if (!wts || !wts.length) wts = [defaultWavetable()]

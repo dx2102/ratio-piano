@@ -12,7 +12,7 @@ import { javascript } from '@codemirror/lang-javascript'
 import { setDiagnostics } from '@codemirror/lint'
 import { runUserCode, renderScore } from './engine.js'
 import { listProjects, getProject, putProject, deleteProject } from './db.js'
-import { BACH_TEMPLATE, STARTER_TEMPLATE } from './template.js'
+import { BACH_TEMPLATE, BACH_CMAJOR_TEMPLATE, STARTER_TEMPLATE } from './template.js'
 import { initWave, setWaveAudio, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
 
@@ -156,6 +156,11 @@ async function init() {
   let projects = await listProjects()
   if (projects.length === 0) {
     await putProject({ name: '巴赫 C 小调前奏曲（纯律）', code: BACH_TEMPLATE, mtime: Date.now() })
+    projects = await listProjects()
+  }
+  const cmajorName = '巴赫 C 大调前奏曲（纯律）'
+  if (!projects.some((p) => p.name === cmajorName)) {
+    await putProject({ name: cmajorName, code: BACH_CMAJOR_TEMPLATE, mtime: Date.now() })
     projects = await listProjects()
   }
   currentId = projects[0].id
