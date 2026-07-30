@@ -159,7 +159,13 @@ async function init() {
     projects = await listProjects()
   }
   const cmajorName = '巴赫 C 大调前奏曲（纯律）'
-  if (!projects.some((p) => p.name === cmajorName)) {
+  const oldCMajor = projects.find((p) => p.name === cmajorName && p.code.includes('buildWavetableRaw'))
+  if (oldCMajor) {
+    oldCMajor.code = BACH_CMAJOR_TEMPLATE
+    oldCMajor.mtime = Date.now()
+    await putProject(oldCMajor)
+    projects = await listProjects()
+  } else if (!projects.some((p) => p.name === cmajorName)) {
     await putProject({ name: cmajorName, code: BACH_CMAJOR_TEMPLATE, mtime: Date.now() })
     projects = await listProjects()
   }

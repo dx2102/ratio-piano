@@ -38,12 +38,10 @@ export function parseCheck(code) {
 
 export function runUserCode(code) {
   parseCheck(code)
+  const names = ['song', 'base_freq', 'beat_duration', 'wavetables', 'edo',
+    'sustain_beats', 'decay_per_second', 'attack_cycles', 'release_beats', 'accent', 'final_fade_notes']
   const tail = '\n;return {' +
-    'song: typeof song == "undefined" ? undefined : song,' +
-    'base_freq: typeof base_freq == "undefined" ? undefined : base_freq,' +
-    'beat_duration: typeof beat_duration == "undefined" ? undefined : beat_duration,' +
-    'wavetables: typeof wavetables == "undefined" ? undefined : wavetables,' +
-    'edo: typeof edo == "undefined" ? undefined : edo}'
+    names.map((n) => n + ': typeof ' + n + ' == "undefined" ? undefined : ' + n).join(',') + '}'
   const fn = new Function('buildWavetable', code + tail)
   return fn(buildWavetable)
 }
@@ -59,7 +57,8 @@ function distMultiple(x, n) {
   return Math.min(r, n - r)
 }
 
-function planNotes(song, baseFreq, beat, edo) {
+function planNotes(song, opt) {
+  const { baseFreq, beat, edo, sustainBeats, accentOn, finalFadeNotes } = opt
   const notes = []
   let maxEnd = 0
   for (let p = 0; p < song.length; p++) {
@@ -82,18 +81,24 @@ function planNotes(song, baseFreq, beat, edo) {
         }
         if (ratio === 0) continue
         if (ratio < 0) throw new Error('第 ' + (p + 1) + ' 声部第 ' + (i + 1) + ' 项是负数')
-        const noteDur = duration + 2 * beat
+        const noteDur = duration + sustainBeats * beat
         const freq = baseFreq * approx(ratio, edo)
         if (freq > 220 * 16) {
           throw new Error('第 ' + (p + 1) + ' 声部第 ' + (i + 1) + ' 项：频率 ' + freq.toFixed(1) + ' Hz 超过上限 3520 Hz')
         }
         const nSamp = Math.floor(SR * noteDur)
-        const bpos = now / beat
-        let accent = 1
-        if (distMultiple(bpos, 8) <= 0.01) accent = 1.5
-        else if (distMultiple(bpos, 4) <= 0.01) accent = 1.25
+        let gain = 1
+        if (accentOn) {
+          const bpos = now / beat
+          if (distMultiple(bpos, 8) <= 0.01) gain = 1.5
+          else if (distMultiple(bpos, 4) <= 0.01) gain = 1.25
+        }
+        if (finalFadeNotes > 0) {
+          const dist = (part.length - i) / finalFadeNotes
+          if (dist <= 1) gain *= (dist + 0.7) / 2
+        }
         const start = Math.floor(SR * now)
-        notes.push({ part: p, freq, nSamp, accent, start })
+        notes.push({ part: p, freq, nSamp, gain, start })
         if (start + nSamp > maxEnd) maxEnd = start + nSamp
       }
       now += duration
@@ -110,110 +115,56 @@ function padWt(src) {
   return w
 }
 
-function getEnv(cache, n) {
-  let e = cache.get(n)
+function getEnv(cache, n, attack, release, decayPerSec) {
+  const key = n + ':' + attack
+  let e = cache.get(key)
   if (e) return e
   e = new Float64Array(n)
-  for (let i = 0; i < n; i++) e[i] = Math.pow(0.02, i * 4 / DECAY_BASE)
-  const a = Math.min(50, n)
-  for (let i = 0; i < a; i++) e[i] *= i / 49
-  const r = Math.min(1000, n)
-  for (let i = 0; i < r; i++) e[n - r + i] *= 1 - (i + 1000 - r) / 999
-  cache.set(n, e)
+  const step = Math.pow(decayPerSec, 4 / DECAY_BASE)
+  let g = 1
+  for (let i = 0; i < n; i++) { e[i] = g; g *= step }
+  const a = Math.min(attack, n)
+  for (let i = 0; i < a; i++) e[i] *= i / Math.max(1, a - 1)
+  const r = Math.min(release, n)
+  for (let i = 0; i < r; i++) e[n - r + i] *= 1 - i / Math.max(1, r - 1)
+  cache.set(key, e)
   return e
 }
 
-// 扁平乐谱：song = [ratio, ratio, ...]（不分声部），固定音符时长，
-// 结尾渐弱靠与末尾的距离衰减，而不是 [n] 时长标记
-function renderFlatWavetable(vars) {
-  const baseFreq = vars.base_freq ?? 220 * Math.pow(2, 3 / 12)
-  const beat = vars.beat_duration ?? 0.144
-  const edo = vars.edo ?? null
-  const song = vars.song
-  let wts = vars.wavetables
-  if (!wts || !wts.length) wts = [defaultWavetable()]
-  const wt = padWt(wts[0])
-  const L = wt.length - 1
-
-  const noteDur = 6 * beat
-  const nSamp = Math.floor(SR * noteDur)
-  const total = Math.floor(SR * beat * (song.length + 9))
-  const audio = new Float64Array(total)
-  let noteCount = 0
-
-  for (let i = 0; i < song.length; i++) {
-    let ratio = song[i]
-    if (typeof ratio !== 'number' || !isFinite(ratio)) {
-      throw new Error('第 ' + (i + 1) + ' 项不是数字')
-    }
-    ratio = approx(ratio, edo)
-    if (ratio === 0) continue
-    const freq = baseFreq * ratio
-    if (freq > 261 * 80) {
-      throw new Error('第 ' + (i + 1) + ' 项：频率 ' + freq.toFixed(1) + ' Hz 超过上限')
-    }
-    noteCount++
-
-    const wave = new Float64Array(nSamp)
-    const inc = L * freq / SR
-    let ph = 0
-    for (let s = 0; s < nSamp; s++) {
-      const i0 = ph | 0
-      const a = wt[i0]
-      wave[s] = a + (ph - i0) * (wt[i0 + 1] - a)
-      ph += inc
-      if (ph >= L) ph -= L
-    }
-
-    const attack = Math.max(1, Math.min(nSamp, Math.round(SR / freq * 0.5)))
-    for (let s = 0; s < attack; s++) wave[s] *= s / Math.max(1, attack - 1)
-    const decayLen = Math.min(nSamp, Math.round(4 * beat * SR))
-    for (let s = 0; s < decayLen; s++) {
-      wave[nSamp - decayLen + s] *= 1 - s / Math.max(1, decayLen - 1)
-    }
-    const decayStep = Math.pow(0.16, 1 / SR)
-    let g = 1
-    for (let s = 0; s < nSamp; s++) { wave[s] *= g; g *= decayStep }
-
-    const dist = (song.length - i) / 16
-    if (dist <= 1) {
-      const g = (dist + 0.7) / 2
-      for (let s = 0; s < nSamp; s++) wave[s] *= g
-    }
-
-    const start = Math.floor(i * SR * beat)
-    const end = Math.min(total, start + nSamp)
-    for (let s = 0; s < end - start; s++) audio[start + s] += wave[s]
-  }
-
-  return { audio, noteCount, seconds: audio.length / SR }
-}
-
 export function renderScore(vars) {
-  const baseFreq = vars.base_freq ?? 220 * Math.pow(2, 3 / 12)
-  const beat = vars.beat_duration ?? 0.144
-  const edo = vars.edo ?? null
-  if (!Array.isArray(vars.song) || vars.song.length === 0) {
+  if (!Array.isArray(vars.song) || vars.song.length === 0 || !Array.isArray(vars.song[0])) {
     throw new Error('需要定义 song = [[...], ...]（每个内层数组是一个声部）')
   }
-  if (typeof vars.song[0] === 'number') {
-    return renderFlatWavetable(vars)
+  const opt = {
+    baseFreq: vars.base_freq ?? 220 * Math.pow(2, 3 / 12),
+    beat: vars.beat_duration ?? 0.144,
+    edo: vars.edo ?? null,
+    sustainBeats: vars.sustain_beats ?? 2,
+    accentOn: vars.accent ?? true,
+    finalFadeNotes: vars.final_fade_notes ?? 0,
   }
+  const decayPerSec = vars.decay_per_second ?? 0.02
+  const attackCycles = vars.attack_cycles ?? null
+  const release = vars.release_beats != null ? Math.round(vars.release_beats * opt.beat * SR) : 1000
+
   let wts = vars.wavetables
   if (!wts || !wts.length) wts = [defaultWavetable()]
   wts = wts.map(padWt)
 
-  const plan = planNotes(vars.song, baseFreq, beat, edo)
+  const plan = planNotes(vars.song, opt)
   const audio = new Float64Array(plan.total)
   const envCache = new Map()
 
   for (const nt of plan.notes) {
     const wt = wts[nt.part % wts.length]
     const L = wt.length - 1
-    const env = getEnv(envCache, nt.nSamp)
+    const attack = attackCycles != null
+      ? Math.max(1, Math.round(SR / nt.freq * attackCycles))
+      : 50
+    const env = getEnv(envCache, nt.nSamp, attack, release, decayPerSec)
     const inc = L * nt.freq / SR
     const start = nt.start
-    const acc = nt.accent
+    const acc = nt.gain
     const n = nt.nSamp
     let ph = 0
     for (let i = 0; i < n; i++) {

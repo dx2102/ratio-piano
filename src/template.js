@@ -40,10 +40,17 @@ const CMAJOR_PRE = `base_freq = 261.63
 beat_duration = 0.2
 edo = null
 
-song = [
+sustain_beats = 5
+decay_per_second = 0.16
+attack_cycles = 0.5
+release_beats = 4
+accent = false
+final_fade_notes = 16
+
+song = [[
 `
 
-const CMAJOR_POST = `]
+const CMAJOR_POST = `]]
 
 let piano = {}
 for (let i = 1; i < 16; i++) piano[i] = 0.3**i
