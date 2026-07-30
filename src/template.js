@@ -47,10 +47,9 @@ release_beats = 4
 accent = false
 final_fade_notes = 16
 
-song = [[
-`
+song = `
 
-const CMAJOR_POST = `]]
+const CMAJOR_POST = `
 
 let piano = {}
 for (let i = 1; i < 16; i++) piano[i] = 0.3**i
@@ -59,7 +58,7 @@ for (let i = 1; i < 16; i += 2) piano[i] += 0.5**i
 wavetables = [buildWavetable(piano)]
 `
 
-export const BACH_CMAJOR_TEMPLATE = CMAJOR_PRE + scoreCMajor.replace(/\s+$/, '') + '\n' + CMAJOR_POST
+export const BACH_CMAJOR_TEMPLATE = CMAJOR_PRE + scoreCMajor.trim() + CMAJOR_POST
 
 export const STARTER_TEMPLATE = `base_freq = 220 * 2**(3/12)
 beat_duration = 0.3
