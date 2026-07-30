@@ -159,7 +159,8 @@ async function init() {
     projects = await listProjects()
   }
   const cmajorName = '巴赫 C 大调前奏曲（纯律）'
-  const oldCMajor = projects.find((p) => p.name === cmajorName && p.code.includes('buildWavetableRaw'))
+  const oldCMajor = projects.find((p) => p.name === cmajorName &&
+    (p.code.includes('buildWavetableRaw') || !p.code.includes('  1, 5/4')))
   if (oldCMajor) {
     oldCMajor.code = BACH_CMAJOR_TEMPLATE
     oldCMajor.mtime = Date.now()

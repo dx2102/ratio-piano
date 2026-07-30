@@ -59,7 +59,7 @@ for (let i = 1; i < 16; i += 2) piano[i] += 0.5**i
 wavetables = [buildWavetable(piano)]
 `
 
-export const BACH_CMAJOR_TEMPLATE = CMAJOR_PRE + scoreCMajor.trim() + '\n' + CMAJOR_POST
+export const BACH_CMAJOR_TEMPLATE = CMAJOR_PRE + scoreCMajor.replace(/\s+$/, '') + '\n' + CMAJOR_POST
 
 export const STARTER_TEMPLATE = `base_freq = 220 * 2**(3/12)
 beat_duration = 0.3
