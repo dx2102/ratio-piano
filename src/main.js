@@ -25,16 +25,6 @@ const DEMOS = [
   { name: '巴赫 C 大调前奏曲（纯律）', code: bachCMajor },
 ]
 
-const NEW_SONG = `let base_freq = 220 * 2**(3/12)
-let beat_duration = 0.3
-
-let song = [[
-  [1],
-  1, 9/8, 6/5, 4/3, 3/2, 8/5, 9/5, 2,
-  [2], [3/2, 15/8], [2, 5/2],
-]]
-`
-
 const settings = Object.assign(
   { waveMode: 'peak', hoverRender: true },
   JSON.parse(localStorage.getItem('ratio-music-settings') || '{}'),
@@ -328,10 +318,10 @@ $('btn-sidebar').onpointerdown = (e) => {
 $('btn-new').onpointerdown = async (e) => {
   if (e.button !== 0) return
   await saveCurrent()
-  const id = await putProject({ name: '未命名乐谱', code: NEW_SONG, mtime: Date.now() })
+  const id = await putProject({ name: '未命名乐谱', code: twinkle, mtime: Date.now() })
   currentId = id
   currentDemo = null
-  setCode(NEW_SONG)
+  setCode(twinkle)
   renderDemoList()
   await refreshList()
 }
