@@ -8,7 +8,13 @@ let rollNotes = null
 let totalSec = 0
 let mode = 'peak'
 let W = 0, H = 0
-let lastKey = ''
+let img = null
+let imgBase = ''
+let imgPlayX = -1
+
+function invalidate() {
+  imgBase = ''
+}
 
 export function initWave(canvasEl, boxEl) {
   canvas = canvasEl
@@ -17,7 +23,7 @@ export function initWave(canvasEl, boxEl) {
   const ro = new ResizeObserver(() => {
     resize()
     recompute()
-    lastKey = ''
+    invalidate()
     draw(0)
   })
   ro.observe(box)
@@ -35,7 +41,7 @@ function resize() {
 export function setWaveAudio(a) {
   audio = a
   recompute()
-  lastKey = ''
+  invalidate()
   draw(0)
 }
 
@@ -53,14 +59,14 @@ export function setWaveNotes(ns, secs) {
     const span = Math.max(hi - lo, 1e-6)
     rollNotes = ns.map((n) => ({ t0: n.t0, t1: n.t1, p: (Math.log2(n.freq) - lo) / span }))
   }
-  lastKey = ''
+  invalidate()
   draw(0)
 }
 
 export function setWaveMode(m) {
   mode = m
   recompute()
-  lastKey = ''
+  invalidate()
   draw(0)
 }
 
@@ -98,11 +104,11 @@ function recompute() {
   cols = { top, bot }
 }
 
-function drawRoll(playX) {
-  const img = ctx.createImageData(W, H)
+function paintFull(playX) {
   const d = img.data
   for (let i = 0; i < d.length; i += 4) { d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255 }
-  if (rollNotes && totalSec > 0) {
+  if (mode === 'roll') {
+    if (!rollNotes || !(totalSec > 0)) return paintEmpty()
     const th = Math.max(2, Math.round(H / 24))
     for (const n of rollNotes) {
       const x0 = Math.max(0, Math.floor(n.t0 / totalSec * W))
@@ -117,36 +123,7 @@ function drawRoll(playX) {
       }
     }
   } else {
-    const y = Math.floor(H / 2)
-    for (let x = 0; x < W; x++) {
-      const o = (y * W + x) * 4
-      d[o] = 229; d[o + 1] = 229; d[o + 2] = 229
-    }
-  }
-  ctx.putImageData(img, 0, 0)
-}
-
-export function draw(frac) {
-  if (!ctx) return
-  if (mode === 'roll') {
-    const playX = rollNotes ? Math.floor(frac * W) : -1
-    const key = 'roll,' + W + ',' + H + ',' + playX + ',' + (rollNotes ? rollNotes.length : 0)
-    if (key === lastKey) return
-    lastKey = key
-    drawRoll(playX)
-    return
-  }
-  const playX = cols ? Math.floor(frac * W) : -1
-  const key = mode + ',' + W + ',' + H + ',' + playX + ',' + (cols ? 1 : 0)
-  if (key === lastKey) return
-  lastKey = key
-
-  const img = ctx.createImageData(W, H)
-  const d = img.data
-  for (let i = 3; i < d.length; i += 4) d[i] = 255
-  for (let i = 0; i < d.length; i += 4) { d[i] = 255; d[i + 1] = 255; d[i + 2] = 255 }
-
-  if (cols) {
+    if (!cols) return paintEmpty()
     const c = (H - 1) / 2
     for (let x = 0; x < W; x++) {
       const col = x < playX ? PLAYED : UNPLAYED
@@ -158,12 +135,50 @@ export function draw(frac) {
         d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]
       }
     }
-  } else {
-    const y = Math.floor(H / 2)
-    for (let x = 0; x < W; x++) {
-      const o = (y * W + x) * 4
-      d[o] = 229; d[o + 1] = 229; d[o + 2] = 229
+  }
+}
+
+function paintEmpty() {
+  const d = img.data
+  const y = Math.floor(H / 2)
+  for (let x = 0; x < W; x++) {
+    const o = (y * W + x) * 4
+    d[o] = 229; d[o + 1] = 229; d[o + 2] = 229
+  }
+}
+
+function recolor(x0, x1, playX) {
+  const d = img.data
+  for (let y = 0; y < H; y++) {
+    let o = (y * W + x0) * 4
+    for (let x = x0; x < x1; x++, o += 4) {
+      if (d[o] !== 255 || d[o + 1] !== 255 || d[o + 2] !== 255) {
+        const c = x < playX ? PLAYED : UNPLAYED
+        d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]
+      }
     }
   }
+}
+
+export function draw(frac) {
+  if (!ctx) return
+  const hasData = mode === 'roll' ? !!(rollNotes && totalSec > 0) : !!cols
+  const playX = hasData ? Math.floor(frac * W) : -1
+  const base = mode + ',' + W + ',' + H + ',' + (hasData ? 1 : 0)
+  if (base === imgBase && img) {
+    if (playX === imgPlayX) return
+    const x0 = Math.max(0, Math.min(playX, imgPlayX))
+    const x1 = Math.min(W, Math.max(playX, imgPlayX))
+    imgPlayX = playX
+    if (x1 > x0) {
+      recolor(x0, x1, playX)
+      ctx.putImageData(img, 0, 0, x0, 0, x1 - x0, H)
+    }
+    return
+  }
+  imgBase = base
+  imgPlayX = playX
+  img = ctx.createImageData(W, H)
+  paintFull(playX)
   ctx.putImageData(img, 0, 0)
 }
