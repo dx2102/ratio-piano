@@ -1,4 +1,5 @@
 import { parse } from 'acorn'
+import { t } from './i18n.js'
 
 export const SR = 44100
 const WT_LEN = 2000
@@ -22,6 +23,15 @@ export function shiftPitch(part, multiple) {
   return part.map((it) => {
     if (typeof it === 'number') return it * multiple
     if (Array.isArray(it) && it.length >= 2) return it.map((x) => x * multiple)
+    return it
+  })
+}
+
+export function toEdo(part, edo) {
+  const f = (x) => x === 0 ? 0 : Math.pow(2, Math.round(Math.log2(x) * edo) / edo)
+  return part.map((it) => {
+    if (typeof it === 'number') return f(it)
+    if (Array.isArray(it) && it.length >= 2) return it.map(f)
     return it
   })
 }
@@ -50,8 +60,8 @@ export function runUserCode(code) {
     'sustain_beats', 'decay_per_second', 'attack_cycles', 'release_beats', 'accent', 'final_fade_notes']
   const tail = '\n;return {' +
     names.map((n) => n + ': typeof ' + n + ' == "undefined" ? undefined : ' + n).join(',') + '}'
-  const fn = new Function('buildWavetable', 'shiftPitch', '"use strict";\n' + code + tail)
-  return fn(buildWavetable, shiftPitch)
+  const fn = new Function('buildWavetable', 'shiftPitch', 'toEdo', '"use strict";\n' + code + tail)
+  return fn(buildWavetable, shiftPitch, toEdo)
 }
 
 function approx(ratio, edo) {
@@ -71,35 +81,35 @@ function planNotes(song, opt) {
   let maxEnd = 0
   for (let p = 0; p < song.length; p++) {
     const part = song[p]
-    if (!Array.isArray(part)) throw new Error('song 的第 ' + (p + 1) + ' 个声部不是数组')
+    if (!Array.isArray(part)) throw new Error(t('song 的第 {n} 个声部不是数组', { n: p + 1 }))
     let now = 0
     let duration = beat
     for (let i = 0; i < part.length; i++) {
       let item = part[i]
-      const where = '第 ' + (p + 1) + ' 声部第 ' + (i + 1) + ' 项'
+      const where = t('第 {p} 声部第 {i} 项', { p: p + 1, i: i + 1 })
       if (Array.isArray(item) && item.length === 1) {
         if (typeof item[0] !== 'number' || !isFinite(item[0])) {
-          throw new Error(where + '的时值标记是 ' + String(item[0]) + '，检查一下附近是不是漏了逗号')
+          throw new Error(where + t('的时值标记是 {v}，检查一下附近是不是漏了逗号', { v: String(item[0]) }))
         }
         duration = item[0] * beat
         continue
       }
       if (item !== null && typeof item === 'object' && !Array.isArray(item)) continue
       if (item === undefined || (typeof item === 'number' && !isFinite(item))) {
-        throw new Error(where + ' 是 ' + String(item) + '，检查一下附近是不是漏了逗号')
+        throw new Error(where + t(' 是 {v}，检查一下附近是不是漏了逗号', { v: String(item) }))
       }
       if (typeof item === 'number') item = [item]
-      if (!Array.isArray(item)) throw new Error(where + ' 不是数字或数组')
+      if (!Array.isArray(item)) throw new Error(where + t(' 不是数字或数组'))
       for (const ratio of item) {
         if (typeof ratio !== 'number' || !isFinite(ratio)) {
-          throw new Error(where + ' 包含 ' + String(ratio) + '，检查一下附近是不是漏了逗号')
+          throw new Error(where + t(' 包含 {v}，检查一下附近是不是漏了逗号', { v: String(ratio) }))
         }
         if (ratio === 0) continue
-        if (ratio < 0) throw new Error(where + ' 是负数')
+        if (ratio < 0) throw new Error(where + t(' 是负数'))
         const noteDur = duration + sustainBeats * beat
         const freq = baseFreq * approx(ratio, edo)
         if (freq > 220 * 16) {
-          throw new Error(where + '：频率 ' + freq.toFixed(1) + ' Hz 超过上限 3520 Hz')
+          throw new Error(where + t('：频率 {f} Hz 超过上限 3520 Hz', { f: freq.toFixed(1) }))
         }
         const nSamp = Math.floor(SR * noteDur)
         let gain = 1
@@ -148,14 +158,14 @@ function getEnv(cache, n, attack, release, decayPerSec) {
 
 export async function renderScore(vars) {
   if (!Array.isArray(vars.song) || vars.song.length === 0 || !Array.isArray(vars.song[0])) {
-    throw new Error('需要定义 song = [[...], ...]（每个内层数组是一个声部）')
+    throw new Error(t('需要定义 song = [[...], ...]（每个内层数组是一个声部）'))
   }
   const opt = {
     baseFreq: vars.base_freq ?? 220 * Math.pow(2, 3 / 12),
     beat: vars.beat_duration ?? 0.144,
     edo: vars.edo ?? null,
     sustainBeats: vars.sustain_beats ?? 2,
-    accentOn: vars.accent ?? true,
+    accentOn: vars.accent ?? false,
     finalFadeNotes: vars.final_fade_notes ?? 0,
   }
   const decayPerSec = vars.decay_per_second ?? 0.02

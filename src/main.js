@@ -17,21 +17,23 @@ import bachCMajor from './scores/bach_cmajor.js?raw'
 import twinkle from './scores/twinkle.js?raw'
 import { initWave, setWaveAudio, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
+import { initLang, getLang, t } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
-const DEMOS = [
-  { name: '巴赫 C 小调前奏曲（纯律）', code: bachCMinor },
-  { name: '巴赫 C 大调前奏曲（纯律）', code: bachCMajor },
-]
-
 const settings = Object.assign(
-  { waveMode: 'peak', hoverRender: true },
+  { waveMode: 'peak', hoverRender: true, lang: 'auto' },
   JSON.parse(localStorage.getItem('ratio-music-settings') || '{}'),
 )
 function saveSettings() {
   localStorage.setItem('ratio-music-settings', JSON.stringify(settings))
 }
+initLang(settings.lang)
+
+const DEMOS = [
+  { name: t('巴赫 C 小调前奏曲（纯律）'), code: bachCMinor },
+  { name: t('巴赫 C 大调前奏曲（纯律）'), code: bachCMajor },
+]
 
 let currentId = null
 let currentDemo = null
@@ -73,6 +75,7 @@ const cmExtensions = [
     '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
     '.cm-gutters': { backgroundColor: '#fafafa', color: '#a3a3a3' },
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 6px 0 10px' },
+    '.cm-lintRange-error': { backgroundColor: '#fecaca' },
   }),
 ]
 
@@ -106,13 +109,13 @@ async function saveCurrent() {
   await refreshList()
 }
 
-function fmtAgo(t) {
-  const d = Date.now() - t
-  if (d < 60e3) return '刚刚'
-  if (d < 3600e3) return Math.floor(d / 60e3) + ' 分钟前'
-  if (d < 86400e3) return Math.floor(d / 3600e3) + ' 小时前'
-  if (d < 7 * 86400e3) return Math.floor(d / 86400e3) + ' 天前'
-  return new Date(t).toLocaleDateString()
+function fmtAgo(tm) {
+  const d = Date.now() - tm
+  if (d < 60e3) return t('刚刚')
+  if (d < 3600e3) return t('{n} 分钟前', { n: Math.floor(d / 60e3) })
+  if (d < 86400e3) return t('{n} 小时前', { n: Math.floor(d / 3600e3) })
+  if (d < 7 * 86400e3) return t('{n} 天前', { n: Math.floor(d / 86400e3) })
+  return new Date(tm).toLocaleDateString()
 }
 
 function fmtClock(s) {
@@ -210,7 +213,7 @@ function renderDemoList() {
 async function init() {
   let projects = await listProjects()
   if (projects.length === 0) {
-    await putProject({ name: '小星星', code: twinkle, mtime: Date.now() })
+    await putProject({ name: t('小星星'), code: twinkle, mtime: Date.now() })
     projects = await listProjects()
   }
   currentId = projects[0].id
@@ -260,14 +263,17 @@ async function doRender() {
     const dt = ((performance.now() - t0) / 1000).toFixed(2)
     if (e instanceof SyntaxError && typeof e.pos === 'number') {
       const pos = Math.min(e.pos, editor.state.doc.length)
+      const ln = editor.state.doc.lineAt(pos)
+      const to = ln.to > ln.from ? ln.to : Math.min(ln.from + 1, editor.state.doc.length)
       editor.dispatch(setDiagnostics(editor.state, [{
-        from: pos,
-        to: Math.min(pos + 1, editor.state.doc.length),
+        from: ln.from,
+        to,
         severity: 'error',
         message: e.message,
       }]))
-      const line = e.loc ? '第 ' + e.loc.line + ' 行：' : ''
-      setStatus('✗ ' + dt + 's', line + '语法错误 ' + e.message)
+      editor.dispatch({ selection: { anchor: pos }, scrollIntoView: true })
+      const line = e.loc ? t('第 {n} 行：', { n: e.loc.line }) : ''
+      setStatus('✗ ' + dt + 's', line + t('语法错误 ') + e.message)
     } else {
       setStatus('✗ ' + dt + 's', String(e.message || e))
     }
@@ -318,7 +324,7 @@ $('btn-sidebar').onpointerdown = (e) => {
 $('btn-new').onpointerdown = async (e) => {
   if (e.button !== 0) return
   await saveCurrent()
-  const id = await putProject({ name: '未命名乐谱', code: twinkle, mtime: Date.now() })
+  const id = await putProject({ name: t('未命名乐谱'), code: twinkle, mtime: Date.now() })
   currentId = id
   currentDemo = null
   setCode(twinkle)
@@ -357,6 +363,19 @@ for (const r of document.querySelectorAll('input[name=wavemode]')) {
     saveSettings()
   }
 }
+for (const r of document.querySelectorAll('input[name=uilang]')) {
+  r.checked = r.value === settings.lang
+  r.onchange = () => {
+    settings.lang = r.value
+    saveSettings()
+    location.reload()
+  }
+}
+
+document.documentElement.lang = getLang() === 'en' ? 'en' : 'zh'
+document.title = t('有理数琴')
+for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.textContent.trim())
+for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.title)
 
 document.addEventListener('pointerdown', () => $('ctxmenu').classList.add('hidden'))
 $('ctx-delete').onpointerdown = async (e) => {
@@ -365,13 +384,13 @@ $('ctx-delete').onpointerdown = async (e) => {
   if (ctxTargetId == null) return
   const p = await getProject(ctxTargetId)
   if (!p) return
-  if (!confirm('删除「' + p.name + '」？')) return
+  if (!confirm(t('删除「{name}」？', { name: p.name }))) return
   await deleteProject(ctxTargetId)
   if (ctxTargetId === currentId) {
     currentId = null
     const rest = await listProjects()
     if (rest.length === 0) {
-      const id = await putProject({ name: '小星星', code: twinkle, mtime: Date.now() })
+      const id = await putProject({ name: t('小星星'), code: twinkle, mtime: Date.now() })
       currentId = id
       setCode(twinkle)
     } else {
@@ -387,7 +406,7 @@ $('ctx-rename').onpointerdown = async (e) => {
   if (ctxTargetId == null) return
   const p = await getProject(ctxTargetId)
   if (!p) return
-  const name = prompt('新名字：', p.name)
+  const name = prompt(t('新名字：'), p.name)
   if (!name || name === p.name) return
   p.name = name
   p.mtime = Date.now()

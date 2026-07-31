@@ -1,6 +1,7 @@
 let base_freq = 220 * 2**(3/12)
 let beat_duration = 0.144
 let edo = null
+let accent = true
 
 let piano = {}
 for (let i = 1; i < 13; i++) piano[i] = 0.5**i
@@ -179,3 +180,4 @@ let song = [[
 ]]
 
 song[1] = shiftPitch(song[1], 1/2)
+// song[1] = toEdo(song[1], 12)

@@ -6,7 +6,6 @@ let sustain_beats = 5
 let decay_per_second = 0.16
 let attack_cycles = 0.5
 let release_beats = 4
-let accent = false
 let final_fade_notes = 16
 
 let song = [[
