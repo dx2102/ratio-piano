@@ -54,6 +54,42 @@ export function parseCheck(code) {
   parse(code, { ecmaVersion: 'latest' })
 }
 
+function findSongNode(node) {
+  if (!node || typeof node !== 'object') return null
+  if (node.type === 'VariableDeclarator' && node.id && node.id.name === 'song' &&
+      node.init && node.init.type === 'ArrayExpression') {
+    return node.init
+  }
+  for (const k in node) {
+    if (k === 'type' || k === 'start' || k === 'end') continue
+    const v = node[k]
+    if (Array.isArray(v)) {
+      for (const c of v) {
+        const r = findSongNode(c)
+        if (r) return r
+      }
+    } else if (v && typeof v === 'object' && typeof v.type === 'string') {
+      const r = findSongNode(v)
+      if (r) return r
+    }
+  }
+  return null
+}
+
+export function songLocations(code) {
+  let songNode
+  try {
+    songNode = findSongNode(parse(code, { ecmaVersion: 'latest' }))
+  } catch {
+    return null
+  }
+  if (!songNode) return null
+  return songNode.elements.map((partNode) => {
+    if (!partNode || partNode.type !== 'ArrayExpression') return null
+    return partNode.elements.map((el) => (el ? [el.start, el.end] : null))
+  })
+}
+
 export function runUserCode(code) {
   parseCheck(code)
   const names = ['song', 'base_freq', 'beat_duration', 'wavetables', 'edo',
@@ -123,7 +159,7 @@ function planNotes(song, opt) {
           if (dist <= 1) gain *= (dist + 0.7) / 2
         }
         const start = Math.floor(SR * now)
-        notes.push({ part: p, freq, nSamp, gain, start })
+        notes.push({ part: p, item: i, dur: duration, freq, nSamp, gain, start })
         if (start + nSamp > maxEnd) maxEnd = start + nSamp
       }
       now += duration
@@ -217,7 +253,7 @@ export async function renderScore(vars) {
     audio[audio.length - tail2 + i] *= 1 - (i + 40000 - tail2) / 39999
   }
 
-  return { audio, noteCount: plan.notes.length, seconds: audio.length / SR }
+  return { audio, notes: plan.notes, noteCount: plan.notes.length, seconds: audio.length / SR }
 }
 
 export function encodeWav16(buf) {

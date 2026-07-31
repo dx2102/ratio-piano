@@ -10,7 +10,8 @@ import { indentOnInput, syntaxHighlighting, defaultHighlightStyle, bracketMatchi
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import { javascript } from '@codemirror/lang-javascript'
 import { setDiagnostics } from '@codemirror/lint'
-import { runUserCode, renderScore } from './engine.js'
+import { runUserCode, renderScore, songLocations, SR } from './engine.js'
+import { setPlaying, highlightExtension } from './highlight.js'
 import { listProjects, getProject, putProject, deleteProject } from './db.js'
 import bachCMinor from './scores/bach_cminor.js?raw'
 import bachCMajor from './scores/bach_cmajor.js?raw'
@@ -43,6 +44,8 @@ let saveTimer = null
 let rendering = false
 let dragging = false
 let dragFrac = 0
+let playSchedule = []
+let lastHlKey = ''
 
 const cmExtensions = [
   Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { doRender(); return true } }])),
@@ -62,6 +65,7 @@ const cmExtensions = [
   highlightSelectionMatches(),
   keymap.of([...defaultKeymap, ...searchKeymap, ...historyKeymap]),
   javascript(),
+  highlightExtension,
   EditorView.updateListener.of((u) => {
     if (u.docChanged) {
       dirty = true
@@ -252,7 +256,15 @@ async function doRender() {
   const t0 = performance.now()
   try {
     const vars = runUserCode(code)
-    const { audio } = await renderScore(vars)
+    const { audio, notes } = await renderScore(vars)
+    playSchedule = []
+    const locs = songLocations(code)
+    if (locs) {
+      for (const nt of notes) {
+        const r = locs[nt.part] && locs[nt.part][nt.item]
+        if (r) playSchedule.push({ t0: nt.start / SR, t1: nt.start / SR + nt.dur, from: r[0], to: r[1] })
+      }
+    }
     player.loadAudio(audio)
     setWaveAudio(audio)
     syncPlayBtn()
@@ -446,6 +458,26 @@ $('topbar').onmouseenter = () => {
   if (dirty && settings.hoverRender && !rendering) doRender()
 }
 
+function updateHighlight() {
+  const seen = new Set()
+  const ranges = []
+  if (!dirty && playSchedule.length && player.isPlaying()) {
+    const pos = player.getPos()
+    for (const ev of playSchedule) {
+      if (ev.t0 <= pos && pos < ev.t1 && !seen.has(ev.from)) {
+        seen.add(ev.from)
+        ranges.push([ev.from, ev.to])
+      }
+    }
+    ranges.sort((a, b) => a[0] - b[0])
+  }
+  const key = ranges.map((r) => r[0] + ':' + r[1]).join(',')
+  if (key !== lastHlKey) {
+    lastHlKey = key
+    editor.dispatch({ effects: setPlaying.of(ranges) })
+  }
+}
+
 function uiLoop() {
   const dur = player.getDuration()
   if (dur > 0) {
@@ -455,6 +487,7 @@ function uiLoop() {
     $('time').textContent = fmtClock(shown) + ' / ' + fmtClock(dur)
     if (!player.isPlaying() && $('btn-play').textContent !== '▶') syncPlayBtn()
   }
+  updateHighlight()
   requestAnimationFrame(uiLoop)
 }
 uiLoop()
