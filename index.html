@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>有理数琴</title>
+  <title>Ratio Piano</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%B9%3C/text%3E%3C/svg%3E">
 </head>
 <body class="bg-white text-black h-screen overflow-hidden">
@@ -11,25 +11,25 @@
     <aside id="sidebar" class="w-64 shrink-0 border-r border-gray-300 flex flex-col text-base bg-white">
       <div class="flex items-center gap-1 px-2 py-1.5 border-b border-gray-200">
         <div class="flex bg-gray-50 rounded-lg border border-gray-500 overflow-hidden">
-          <button id="tab-files" data-i18n-title class="w-7 h-7 flex items-center justify-center bg-gray-200" title="乐谱列表">📂</button>
-          <button id="tab-demos" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="示例乐谱">📚</button>
-          <button id="tab-settings" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="设置">⚙️</button>
+          <button id="tab-files" data-i18n-title class="w-7 h-7 flex items-center justify-center bg-gray-200" title="My scores">📂</button>
+          <button id="tab-demos" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Demo scores">📚</button>
+          <button id="tab-settings" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Settings">⚙️</button>
         </div>
         <span class="flex-1"></span>
-        <button id="btn-new" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="新建乐谱">＋</button>
+        <button id="btn-new" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="New score">＋</button>
       </div>
       <ul id="file-list" class="flex-1 overflow-y-auto"></ul>
       <ul id="demo-list" style="display:none" class="flex-1 overflow-y-auto"></ul>
       <div id="settings" style="display:none" class="flex-1 overflow-y-auto px-3 py-3 flex-col gap-3">
         <div>
-          <div class="font-bold mb-1" data-i18n>波形柱子</div>
-          <label class="block cursor-pointer"><input type="radio" name="wavemode" value="peak"> <span data-i18n>峰值（最大最小）</span></label>
-          <label class="block cursor-pointer"><input type="radio" name="wavemode" value="rms"> <span data-i18n>响度（均方根）</span></label>
+          <div class="font-bold mb-1" data-i18n>Waveform bars</div>
+          <label class="block cursor-pointer"><input type="radio" name="wavemode" value="peak"> <span data-i18n>Peak (min/max)</span></label>
+          <label class="block cursor-pointer"><input type="radio" name="wavemode" value="rms"> <span data-i18n>Loudness (RMS)</span></label>
         </div>
-        <label class="cursor-pointer"><input type="checkbox" id="opt-hover"> <span data-i18n>悬停播放条时自动渲染</span></label>
+        <label class="cursor-pointer"><input type="checkbox" id="opt-hover"> <span data-i18n>Auto-render when hovering the top bar</span></label>
         <div>
-          <div class="font-bold mb-1" data-i18n>语言</div>
-          <label class="block cursor-pointer"><input type="radio" name="uilang" value="auto"> <span data-i18n>自动</span></label>
+          <div class="font-bold mb-1" data-i18n>Language</div>
+          <label class="block cursor-pointer"><input type="radio" name="uilang" value="auto"> <span data-i18n>Auto</span></label>
           <label class="block cursor-pointer"><input type="radio" name="uilang" value="zh"> 中文</label>
           <label class="block cursor-pointer"><input type="radio" name="uilang" value="en"> English</label>
         </div>
@@ -37,13 +37,13 @@
     </aside>
     <main class="flex-1 flex flex-col min-w-0">
       <div id="topbar" class="flex items-center gap-2 px-2 h-9 shrink-0 border-b border-gray-200">
-        <button id="btn-sidebar" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="收起/展开侧边栏">◀</button>
+        <button id="btn-sidebar" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="Toggle sidebar">◀</button>
         <button id="btn-play" class="w-7 h-7 flex items-center justify-center border border-gray-500 rounded-lg font-bold hover:bg-black hover:text-white disabled:opacity-30" disabled>▶︎</button>
         <span id="time" class="text-base tabular-nums text-gray-700 whitespace-nowrap">0:00 / 0:00</span>
         <div id="wavebox" class="flex-1 min-w-0 self-stretch cursor-pointer bg-white touch-none">
           <canvas id="wave" class="w-full h-full block"></canvas>
         </div>
-        <button id="btn-render" data-i18n class="px-1 text-gray-500 underline hover:text-black" title="Ctrl+Enter">↻ 渲染</button>
+        <button id="btn-render" data-i18n class="px-1 text-gray-500 underline hover:text-black" title="Ctrl+Enter">↻ Render</button>
         <span id="status" class="w-16 shrink-0 text-gray-500 text-sm whitespace-nowrap"></span>
       </div>
       <div id="editor" class="flex-1 min-h-0"></div>
@@ -53,8 +53,8 @@
     </main>
   </div>
   <div id="ctxmenu" class="hidden fixed bg-white border border-gray-500 rounded-lg overflow-hidden shadow-lg z-50 text-base py-1">
-    <div id="ctx-rename" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer">重命名</div>
-    <div id="ctx-delete" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer text-red-600">删除</div>
+    <div id="ctx-rename" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer">Rename</div>
+    <div id="ctx-delete" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer text-red-600">Delete</div>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

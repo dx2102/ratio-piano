@@ -31,8 +31,8 @@ function saveSettings() {
 initLang(settings.lang)
 
 const DEMOS = [
-  { name: t('巴赫 C 小调前奏曲（纯律）'), code: bachCMinor },
-  { name: t('巴赫 C 大调前奏曲（纯律）'), code: bachCMajor },
+  { name: t('Bach Prelude in C minor (just intonation)'), code: bachCMinor },
+  { name: t('Bach Prelude in C major (just intonation)'), code: bachCMajor },
 ]
 
 let currentId = null
@@ -111,10 +111,10 @@ async function saveCurrent() {
 
 function fmtAgo(tm) {
   const d = Date.now() - tm
-  if (d < 60e3) return t('刚刚')
-  if (d < 3600e3) return t('{n} 分钟前', { n: Math.floor(d / 60e3) })
-  if (d < 86400e3) return t('{n} 小时前', { n: Math.floor(d / 3600e3) })
-  if (d < 7 * 86400e3) return t('{n} 天前', { n: Math.floor(d / 86400e3) })
+  if (d < 60e3) return t('just now')
+  if (d < 3600e3) return t('{n} min ago', { n: Math.floor(d / 60e3) })
+  if (d < 86400e3) return t('{n} h ago', { n: Math.floor(d / 3600e3) })
+  if (d < 7 * 86400e3) return t('{n} d ago', { n: Math.floor(d / 86400e3) })
   return new Date(tm).toLocaleDateString()
 }
 
@@ -213,7 +213,7 @@ function renderDemoList() {
 async function init() {
   let projects = await listProjects()
   if (projects.length === 0) {
-    await putProject({ name: t('小星星'), code: twinkle, mtime: Date.now() })
+    await putProject({ name: t('Twinkle Twinkle Little Star'), code: twinkle, mtime: Date.now() })
     projects = await listProjects()
   }
   currentId = projects[0].id
@@ -272,8 +272,8 @@ async function doRender() {
         message: e.message,
       }]))
       editor.dispatch({ selection: { anchor: pos }, scrollIntoView: true })
-      const line = e.loc ? t('第 {n} 行：', { n: e.loc.line }) : ''
-      setStatus('✗ ' + dt + 's', line + t('语法错误 ') + e.message)
+      const line = e.loc ? t('Line {n}: ', { n: e.loc.line }) : ''
+      setStatus('✗ ' + dt + 's', line + t('syntax error ') + e.message)
     } else {
       setStatus('✗ ' + dt + 's', String(e.message || e))
     }
@@ -324,7 +324,7 @@ $('btn-sidebar').onpointerdown = (e) => {
 $('btn-new').onpointerdown = async (e) => {
   if (e.button !== 0) return
   await saveCurrent()
-  const id = await putProject({ name: t('未命名乐谱'), code: twinkle, mtime: Date.now() })
+  const id = await putProject({ name: t('Untitled'), code: twinkle, mtime: Date.now() })
   currentId = id
   currentDemo = null
   setCode(twinkle)
@@ -373,7 +373,7 @@ for (const r of document.querySelectorAll('input[name=uilang]')) {
 }
 
 document.documentElement.lang = getLang() === 'en' ? 'en' : 'zh'
-document.title = t('有理数琴')
+document.title = t('Ratio Piano')
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.textContent.trim())
 for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.title)
 
@@ -384,13 +384,13 @@ $('ctx-delete').onpointerdown = async (e) => {
   if (ctxTargetId == null) return
   const p = await getProject(ctxTargetId)
   if (!p) return
-  if (!confirm(t('删除「{name}」？', { name: p.name }))) return
+  if (!confirm(t('Delete "{name}"?', { name: p.name }))) return
   await deleteProject(ctxTargetId)
   if (ctxTargetId === currentId) {
     currentId = null
     const rest = await listProjects()
     if (rest.length === 0) {
-      const id = await putProject({ name: t('小星星'), code: twinkle, mtime: Date.now() })
+      const id = await putProject({ name: t('Twinkle Twinkle Little Star'), code: twinkle, mtime: Date.now() })
       currentId = id
       setCode(twinkle)
     } else {
@@ -406,7 +406,7 @@ $('ctx-rename').onpointerdown = async (e) => {
   if (ctxTargetId == null) return
   const p = await getProject(ctxTargetId)
   if (!p) return
-  const name = prompt(t('新名字：'), p.name)
+  const name = prompt(t('New name:'), p.name)
   if (!name || name === p.name) return
   p.name = name
   p.mtime = Date.now()

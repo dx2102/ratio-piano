@@ -81,35 +81,35 @@ function planNotes(song, opt) {
   let maxEnd = 0
   for (let p = 0; p < song.length; p++) {
     const part = song[p]
-    if (!Array.isArray(part)) throw new Error(t('song 的第 {n} 个声部不是数组', { n: p + 1 }))
+    if (!Array.isArray(part)) throw new Error(t('part {n} of song is not an array', { n: p + 1 }))
     let now = 0
     let duration = beat
     for (let i = 0; i < part.length; i++) {
       let item = part[i]
-      const where = t('第 {p} 声部第 {i} 项', { p: p + 1, i: i + 1 })
+      const where = t('part {p}, item {i}', { p: p + 1, i: i + 1 })
       if (Array.isArray(item) && item.length === 1) {
         if (typeof item[0] !== 'number' || !isFinite(item[0])) {
-          throw new Error(where + t('的时值标记是 {v}，检查一下附近是不是漏了逗号', { v: String(item[0]) }))
+          throw new Error(where + t(': its duration marker is {v}, check for a missing comma nearby', { v: String(item[0]) }))
         }
         duration = item[0] * beat
         continue
       }
       if (item !== null && typeof item === 'object' && !Array.isArray(item)) continue
       if (item === undefined || (typeof item === 'number' && !isFinite(item))) {
-        throw new Error(where + t(' 是 {v}，检查一下附近是不是漏了逗号', { v: String(item) }))
+        throw new Error(where + t(' is {v}, check for a missing comma nearby', { v: String(item) }))
       }
       if (typeof item === 'number') item = [item]
-      if (!Array.isArray(item)) throw new Error(where + t(' 不是数字或数组'))
+      if (!Array.isArray(item)) throw new Error(where + t(' is not a number or an array'))
       for (const ratio of item) {
         if (typeof ratio !== 'number' || !isFinite(ratio)) {
-          throw new Error(where + t(' 包含 {v}，检查一下附近是不是漏了逗号', { v: String(ratio) }))
+          throw new Error(where + t(' contains {v}, check for a missing comma nearby', { v: String(ratio) }))
         }
         if (ratio === 0) continue
-        if (ratio < 0) throw new Error(where + t(' 是负数'))
+        if (ratio < 0) throw new Error(where + t(' is negative'))
         const noteDur = duration + sustainBeats * beat
         const freq = baseFreq * approx(ratio, edo)
         if (freq > 220 * 16) {
-          throw new Error(where + t('：频率 {f} Hz 超过上限 3520 Hz', { f: freq.toFixed(1) }))
+          throw new Error(where + t(': frequency {f} Hz exceeds the 3520 Hz limit', { f: freq.toFixed(1) }))
         }
         const nSamp = Math.floor(SR * noteDur)
         let gain = 1
@@ -158,7 +158,7 @@ function getEnv(cache, n, attack, release, decayPerSec) {
 
 export async function renderScore(vars) {
   if (!Array.isArray(vars.song) || vars.song.length === 0 || !Array.isArray(vars.song[0])) {
-    throw new Error(t('需要定义 song = [[...], ...]（每个内层数组是一个声部）'))
+    throw new Error(t('Define song = [[...], ...] (each inner array is one part)'))
   }
   const opt = {
     baseFreq: vars.base_freq ?? 220 * Math.pow(2, 3 / 12),
@@ -218,25 +218,4 @@ export async function renderScore(vars) {
   }
 
   return { audio, noteCount: plan.notes.length, seconds: audio.length / SR }
-}
-
-export function encodeWav16(buf) {
-  const n = buf.length
-  let peak = 0
-  for (let i = 0; i < n; i++) {
-    const a = buf[i] < 0 ? -buf[i] : buf[i]
-    if (a > peak) peak = a
-  }
-  const k = peak > 0 ? 32767 / peak : 0
-  const ab = new ArrayBuffer(44 + n * 2)
-  const dv = new DataView(ab)
-  const ws = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)) }
-  ws(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE')
-  ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true)
-  dv.setUint16(22, 1, true); dv.setUint32(24, SR, true); dv.setUint32(28, SR * 2, true)
-  dv.setUint16(32, 2, true); dv.setUint16(34, 16, true)
-  ws(36, 'data'); dv.setUint32(40, n * 2, true)
-  const i16 = new Int16Array(ab, 44, n)
-  for (let i = 0; i < n; i++) i16[i] = buf[i] * k
-  return new Blob([ab], { type: 'audio/wav' })
 }

@@ -16,18 +16,10 @@ export function initWave(canvasEl, boxEl) {
     resize()
     recompute()
     lastKey = ''
-    draw(curFrac())
+    draw(0)
   })
   ro.observe(box)
   resize()
-}
-
-let fracGetter = () => 0
-export function bindPlayFrac(fn) {
-  fracGetter = fn
-}
-function curFrac() {
-  return fracGetter()
 }
 
 function resize() {
@@ -42,14 +34,14 @@ export function setWaveAudio(a) {
   audio = a
   recompute()
   lastKey = ''
-  draw(curFrac())
+  draw(0)
 }
 
 export function setWaveMode(m) {
   mode = m
   recompute()
   lastKey = ''
-  draw(curFrac())
+  draw(0)
 }
 
 function recompute() {
