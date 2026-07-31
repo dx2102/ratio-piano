@@ -20,7 +20,7 @@ const playingField = StateField.define({
 })
 
 const playingTheme = EditorView.theme({
-  '.cm-playing': { outline: '2px solid #000', borderRadius: '2px' },
+  '.cm-playing': { outline: '2px solid #000' },
 })
 
 export const highlightExtension = [playingField, playingTheme]

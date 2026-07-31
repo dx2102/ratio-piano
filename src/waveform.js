@@ -4,6 +4,8 @@ const UNPLAYED = [17, 24, 39]
 let canvas, ctx, box
 let audio = null
 let cols = null
+let rollNotes = null
+let totalSec = 0
 let mode = 'peak'
 let W = 0, H = 0
 let lastKey = ''
@@ -33,6 +35,24 @@ function resize() {
 export function setWaveAudio(a) {
   audio = a
   recompute()
+  lastKey = ''
+  draw(0)
+}
+
+export function setWaveNotes(ns, secs) {
+  totalSec = secs
+  if (!ns || !ns.length) {
+    rollNotes = null
+  } else {
+    let lo = Infinity, hi = -Infinity
+    for (const n of ns) {
+      const p = Math.log2(n.freq)
+      if (p < lo) lo = p
+      if (p > hi) hi = p
+    }
+    const span = Math.max(hi - lo, 1e-6)
+    rollNotes = ns.map((n) => ({ t0: n.t0, t1: n.t1, p: (Math.log2(n.freq) - lo) / span }))
+  }
   lastKey = ''
   draw(0)
 }
@@ -78,10 +98,46 @@ function recompute() {
   cols = { top, bot }
 }
 
+function drawRoll(playX) {
+  const img = ctx.createImageData(W, H)
+  const d = img.data
+  for (let i = 0; i < d.length; i += 4) { d[i] = 255; d[i + 1] = 255; d[i + 2] = 255; d[i + 3] = 255 }
+  if (rollNotes && totalSec > 0) {
+    const th = Math.max(2, Math.round(H / 24))
+    for (const n of rollNotes) {
+      const x0 = Math.max(0, Math.floor(n.t0 / totalSec * W))
+      const x1 = Math.min(W, Math.max(x0 + 1, Math.floor(n.t1 / totalSec * W)))
+      const y0 = Math.round((1 - n.p) * (H - th))
+      for (let x = x0; x < x1; x++) {
+        const col = x < playX ? PLAYED : UNPLAYED
+        for (let y = y0; y < y0 + th; y++) {
+          const o = (y * W + x) * 4
+          d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]
+        }
+      }
+    }
+  } else {
+    const y = Math.floor(H / 2)
+    for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4
+      d[o] = 229; d[o + 1] = 229; d[o + 2] = 229
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+}
+
 export function draw(frac) {
   if (!ctx) return
+  if (mode === 'roll') {
+    const playX = rollNotes ? Math.floor(frac * W) : -1
+    const key = 'roll,' + W + ',' + H + ',' + playX + ',' + (rollNotes ? rollNotes.length : 0)
+    if (key === lastKey) return
+    lastKey = key
+    drawRoll(playX)
+    return
+  }
   const playX = cols ? Math.floor(frac * W) : -1
-  const key = W + ',' + H + ',' + playX + ',' + (cols ? 1 : 0)
+  const key = mode + ',' + W + ',' + H + ',' + playX + ',' + (cols ? 1 : 0)
   if (key === lastKey) return
   lastKey = key
 

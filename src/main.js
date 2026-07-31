@@ -16,7 +16,7 @@ import { listProjects, getProject, putProject, deleteProject } from './db.js'
 import bachCMinor from './scores/bach_cminor.js?raw'
 import bachCMajor from './scores/bach_cmajor.js?raw'
 import twinkle from './scores/twinkle.js?raw'
-import { initWave, setWaveAudio, setWaveMode, draw } from './waveform.js'
+import { initWave, setWaveAudio, setWaveNotes, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
 import { initLang, getLang, t } from './i18n.js'
 
@@ -267,6 +267,7 @@ async function doRender() {
     }
     player.loadAudio(audio)
     setWaveAudio(audio)
+    setWaveNotes(notes.map((n) => ({ t0: n.start / SR, t1: n.start / SR + n.dur, freq: n.freq })), audio.length / SR)
     syncPlayBtn()
     editor.dispatch(setDiagnostics(editor.state, []))
     dirty = false
@@ -462,7 +463,7 @@ function updateHighlight() {
   const seen = new Set()
   const ranges = []
   if (!dirty && playSchedule.length && player.isPlaying()) {
-    const pos = player.getPos()
+    const pos = player.getPos() + 1 / 60
     for (const ev of playSchedule) {
       if (ev.t0 <= pos && pos < ev.t1 && !seen.has(ev.from)) {
         seen.add(ev.from)
