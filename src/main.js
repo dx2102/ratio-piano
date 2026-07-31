@@ -245,7 +245,6 @@ async function doRender() {
   setStatus('↻ …')
   const btn = $('btn-render')
   btn.disabled = true
-  cancelLoop()
   if (player.isPlaying()) {
     player.pause()
     syncPlayBtn()
@@ -306,24 +305,13 @@ document.addEventListener('keydown', (e) => {
 
 $('btn-play').onpointerdown = (e) => {
   if (e.button !== 0) return
-  cancelLoop()
   if (player.isPlaying()) player.pause()
   else player.play()
   syncPlayBtn()
 }
-let loopTimer = null
-function cancelLoop() {
-  clearTimeout(loopTimer)
-}
 player.setOnEnd(() => {
+  if (player.hasAudio()) player.play()
   syncPlayBtn()
-  cancelLoop()
-  loopTimer = setTimeout(() => {
-    if (player.hasAudio() && !player.isPlaying()) {
-      player.play()
-      syncPlayBtn()
-    }
-  }, 1000)
 })
 
 $('btn-sidebar').onpointerdown = (e) => {
@@ -447,7 +435,6 @@ wavebox.addEventListener('pointerup', (e) => {
   if (!dragging) return
   dragging = false
   dragFrac = fracFromEvent(e)
-  cancelLoop()
   player.seek(dragFrac * player.getDuration())
   if (!player.isPlaying()) player.play()
   syncPlayBtn()
