@@ -159,17 +159,33 @@ export function encodeMidi(notes, beat, mode = 'bend') {
     }
   }
   events.sort((a, b) => a.tick - b.tick || a.pri - b.pri)
-  const track = []
-  let last = 0
+  const groups = new Map([[-1, []]])
   for (const e of events) {
-    track.push(...vlq(e.tick - last), ...e.data)
-    last = e.tick
+    const s = e.data[0]
+    const key = s === 0xff ? -1 : s === 0xf0 ? 0 : s & 0x0f
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(e)
   }
-  track.push(0, 0xff, 0x2f, 0)
-  const n = track.length
-  const bytes = new Uint8Array(22 + n)
-  bytes.set([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, PPQ >> 8, PPQ & 0xff], 0)
-  bytes.set([0x4d, 0x54, 0x72, 0x6b, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff], 14)
-  bytes.set(track, 22)
+  const chunks = []
+  for (const key of [...groups.keys()].sort((a, b) => a - b)) {
+    const track = []
+    let last = 0
+    for (const e of groups.get(key)) {
+      track.push(...vlq(e.tick - last), ...e.data)
+      last = e.tick
+    }
+    track.push(0, 0xff, 0x2f, 0)
+    chunks.push(track)
+  }
+  const total = chunks.reduce((s, tr) => s + 8 + tr.length, 0)
+  const bytes = new Uint8Array(14 + total)
+  bytes.set([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, chunks.length >> 8, chunks.length & 0xff, PPQ >> 8, PPQ & 0xff], 0)
+  let o = 14
+  for (const tr of chunks) {
+    const n = tr.length
+    bytes.set([0x4d, 0x54, 0x72, 0x6b, n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff], o)
+    bytes.set(tr, o + 8)
+    o += 8 + n
+  }
   return new Blob([bytes], { type: 'audio/midi' })
 }
