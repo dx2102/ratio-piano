@@ -24,7 +24,7 @@ import { initLang, getLang, t } from './i18n.js'
 const $ = (id) => document.getElementById(id)
 
 const settings = Object.assign(
-  { waveMode: 'peak', hoverRender: true, lang: 'auto' },
+  { waveMode: 'peak', hoverRender: true, loop: true, lang: 'auto' },
   JSON.parse(localStorage.getItem('ratio-music-settings') || '{}'),
 )
 function saveSettings() {
@@ -315,7 +315,7 @@ $('btn-play').onpointerdown = (e) => {
   syncPlayBtn()
 }
 player.setOnEnd(() => {
-  if (player.hasAudio()) player.play()
+  if (settings.loop && player.hasAudio()) player.play()
   syncPlayBtn()
 })
 
@@ -410,6 +410,14 @@ for (const r of document.querySelectorAll('input[name=wavemode]')) {
   cb.checked = settings.hoverRender
   cb.onchange = () => {
     settings.hoverRender = cb.checked
+    saveSettings()
+  }
+}
+{
+  const cb = $('opt-loop')
+  cb.checked = settings.loop
+  cb.onchange = () => {
+    settings.loop = cb.checked
     saveSettings()
   }
 }
