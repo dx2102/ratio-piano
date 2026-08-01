@@ -13,6 +13,8 @@
         <div class="flex bg-gray-50 rounded-lg border border-gray-500 overflow-hidden">
           <button id="tab-files" data-i18n-title class="w-7 h-7 flex items-center justify-center bg-gray-200" title="My scores">📂</button>
           <button id="tab-demos" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Demo scores">📚</button>
+          <button id="tab-env" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Envelope">📊</button>
+          <button id="tab-export" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Export">📤</button>
           <button id="tab-settings" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Settings">⚙️</button>
         </div>
         <span class="flex-1"></span>
@@ -20,6 +22,29 @@
       </div>
       <ul id="file-list" class="flex-1 overflow-y-auto"></ul>
       <ul id="demo-list" style="display:none" class="flex-1 overflow-y-auto"></ul>
+      <div id="envpanel" style="display:none" class="flex-1 overflow-y-auto px-3 py-3 flex-col gap-2">
+        <div class="font-bold" data-i18n>Envelope</div>
+        <canvas id="envcanvas" class="w-full h-40 block border border-gray-200"></canvas>
+        <div class="text-sm text-gray-500" data-i18n>Envelope of a 1-beat note, updated on each render</div>
+        <div id="envinfo" class="text-sm text-gray-600 font-mono whitespace-pre"></div>
+      </div>
+      <div id="exportpanel" style="display:none" class="flex-1 overflow-y-auto px-3 py-3 flex-col gap-1.5 items-start">
+        <div class="font-bold" data-i18n>Export</div>
+        <div id="export-btns" class="contents">
+          <div class="flex gap-2">
+            <button id="btn-exp-wav" class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">WAV</button>
+            <button id="btn-exp-mp3" class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MP3</button>
+          </div>
+          <button id="btn-exp-midi" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (pitch bend)</button>
+          <div class="text-sm text-gray-500 -mt-1" data-i18n>One channel per pitch plus bend, best compatibility</div>
+          <button id="btn-exp-mpe" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (MPE)</button>
+          <div class="text-sm text-gray-500 -mt-1" data-i18n>Same as pitch bend, plus an MPE zone declaration</div>
+          <button id="btn-exp-mts" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (MTS)</button>
+          <div class="text-sm text-gray-500 -mt-1" data-i18n>SysEx real-time tuning, needs an MTS-aware synth</div>
+          <button id="btn-exp-12edo" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (12edo)</button>
+          <div class="text-sm text-gray-500 -mt-1" data-i18n>Rounded to 12 equal temperament, lossy</div>
+        </div>
+      </div>
       <div id="settings" style="display:none" class="flex-1 overflow-y-auto px-3 py-3 flex-col gap-3">
         <div>
           <div class="font-bold mb-1" data-i18n>Progress bar</div>
@@ -28,23 +53,6 @@
           <label class="block cursor-pointer"><input type="radio" name="wavemode" value="roll"> <span data-i18n>Piano roll</span></label>
         </div>
         <label class="cursor-pointer"><input type="checkbox" id="opt-hover"> <span data-i18n>Auto-render when hovering the top bar</span></label>
-        <div>
-          <div class="font-bold mb-1" data-i18n>Export</div>
-          <div id="export-btns" class="flex flex-col gap-1.5 items-start">
-            <div class="flex gap-2">
-              <button id="btn-exp-wav" class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">WAV</button>
-              <button id="btn-exp-mp3" class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MP3</button>
-            </div>
-            <button id="btn-exp-midi" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (pitch bend)</button>
-            <div class="text-sm text-gray-500 -mt-1" data-i18n>One channel per pitch plus bend, best compatibility</div>
-            <button id="btn-exp-mpe" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (MPE)</button>
-            <div class="text-sm text-gray-500 -mt-1" data-i18n>Same as pitch bend, plus an MPE zone declaration</div>
-            <button id="btn-exp-mts" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (MTS)</button>
-            <div class="text-sm text-gray-500 -mt-1" data-i18n>SysEx real-time tuning, needs an MTS-aware synth</div>
-            <button id="btn-exp-12edo" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (12edo)</button>
-            <div class="text-sm text-gray-500 -mt-1" data-i18n>Rounded to 12 equal temperament, lossy</div>
-          </div>
-        </div>
         <div>
           <div class="font-bold mb-1" data-i18n>Language</div>
           <label class="block cursor-pointer"><input type="radio" name="uilang" value="auto"> <span data-i18n>Auto</span></label>

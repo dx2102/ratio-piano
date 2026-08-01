@@ -12,6 +12,8 @@ const ZH = {
   'Loudness (RMS)': '响度（均方根）',
   'Auto-render when hovering the top bar': '悬停播放条时自动渲染',
   'Export': '导出',
+  'Envelope': '包络',
+  'Envelope of a 1-beat note, updated on each render': '以 1 拍时值的音符为例，每次渲染后更新',
   'MIDI (pitch bend)': 'MIDI（弯音）',
   'One channel per pitch plus bend, best compatibility': '每个音高一个通道加弯音，兼容性最好',
   'MIDI (MPE)': 'MIDI（MPE）',

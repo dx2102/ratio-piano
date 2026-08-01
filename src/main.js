@@ -258,8 +258,8 @@ async function doRender() {
   const t0 = performance.now()
   try {
     const vars = runUserCode(code)
-    const { audio, notes, beat } = await renderScore(vars)
-    lastRender = { audio, notes, beat }
+    const { audio, notes, beat, env } = await renderScore(vars)
+    lastRender = { audio, notes, beat, env }
     playSchedule = []
     const locs = songLocations(code)
     if (locs) {
@@ -272,6 +272,7 @@ async function doRender() {
     setWaveAudio(audio)
     setWaveNotes(notes.map((n) => ({ t0: n.start / SR, t1: n.start / SR + n.dur, freq: n.freq })), audio.length / SR)
     syncPlayBtn()
+    updateEnvView()
     editor.dispatch(setDiagnostics(editor.state, []))
     dirty = false
     setStatus('✓ ' + ((performance.now() - t0) / 1000).toFixed(2) + 's')
@@ -339,18 +340,62 @@ $('btn-new').onpointerdown = async (e) => {
 
 const TAB_ON = 'w-7 h-7 flex items-center justify-center bg-gray-200'
 const TAB_OFF = 'w-7 h-7 flex items-center justify-center hover:bg-gray-100'
+const TABS = ['files', 'demos', 'env', 'export', 'settings']
 function setTab(tab) {
-  $('tab-files').className = tab === 'files' ? TAB_ON : TAB_OFF
-  $('tab-demos').className = tab === 'demos' ? TAB_ON : TAB_OFF
-  $('tab-settings').className = tab === 'settings' ? TAB_ON : TAB_OFF
+  for (const t of TABS) $('tab-' + t).className = t === tab ? TAB_ON : TAB_OFF
   $('file-list').style.display = tab === 'files' ? '' : 'none'
   $('btn-new').style.display = tab === 'files' ? '' : 'none'
   $('demo-list').style.display = tab === 'demos' ? '' : 'none'
+  $('envpanel').style.display = tab === 'env' ? 'flex' : 'none'
+  $('exportpanel').style.display = tab === 'export' ? 'flex' : 'none'
   $('settings').style.display = tab === 'settings' ? 'flex' : 'none'
+  if (tab === 'env') updateEnvView()
 }
-$('tab-files').onpointerdown = () => setTab('files')
-$('tab-demos').onpointerdown = () => setTab('demos')
-$('tab-settings').onpointerdown = () => setTab('settings')
+for (const t of TABS) $('tab-' + t).onpointerdown = () => setTab(t)
+
+function updateEnvView() {
+  const cv = $('envcanvas')
+  if (!lastRender || !cv.clientWidth) return
+  const e = lastRender.env
+  const dpr = window.devicePixelRatio || 1
+  const W = Math.round(cv.clientWidth * dpr)
+  const H = Math.round(cv.clientHeight * dpr)
+  cv.width = W
+  cv.height = H
+  const ctx = cv.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, W, H)
+  const dur = e.beat
+  const total = dur + e.decayBeats * e.beat + e.releaseSec
+  ctx.strokeStyle = '#d4d4d4'
+  ctx.lineWidth = dpr
+  for (const tm of [e.attackSec, dur, total - e.releaseSec]) {
+    const x = tm / total * W
+    ctx.beginPath()
+    ctx.moveTo(x, 0)
+    ctx.lineTo(x, H)
+    ctx.stroke()
+  }
+  ctx.strokeStyle = '#111827'
+  ctx.lineWidth = 2 * dpr
+  ctx.beginPath()
+  for (let x = 0; x < W; x++) {
+    const tm = x / (W - 1) * total
+    let g = Math.pow(e.decayPerSec, tm)
+    if (tm < e.attackSec) g *= tm / e.attackSec
+    if (tm > total - e.releaseSec) g *= (total - tm) / e.releaseSec
+    const y = (1 - 0.92 * g) * (H - 1)
+    if (x === 0) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.stroke()
+  const f = (v) => String(+v.toFixed(4))
+  $('envinfo').textContent =
+    'attack_beats  ' + f(e.attackSec / e.beat) + '\n' +
+    'decay_beats   ' + f(e.decayBeats) + '\n' +
+    'decay_per_sec ' + f(e.decayPerSec) + '\n' +
+    'release_beats ' + f(e.releaseSec / e.beat)
+}
 
 for (const r of document.querySelectorAll('input[name=wavemode]')) {
   r.checked = r.value === settings.waveMode

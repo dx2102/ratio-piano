@@ -2,9 +2,9 @@ let base_freq = 261.63
 let beat_duration = 0.2
 let edo = null
 
-let sustain_beats = 5
-let decay_per_second = 0.16
-let attack_cycles = 0.5
+let attack_beats = 0.01
+let decay_beats = 1
+let decay_per_sec = 0.16
 let release_beats = 4
 let final_fade_notes = 16
 

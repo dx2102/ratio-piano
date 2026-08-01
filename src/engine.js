@@ -3,7 +3,6 @@ import { t } from './i18n.js'
 
 export const SR = 44100
 const WT_LEN = 2000
-const DECAY_BASE = 4 * SR - 1
 
 // 纯粹的傅里叶求和：wavetable[i] = Σ partials[h] * sin(2π h i / N)，不做任何隐藏缩放。
 // 谁的曲子需要谐波衰减（比如 1/h^0.1），自己在算 partials 字典时显式乘上去。
@@ -93,7 +92,7 @@ export function songLocations(code) {
 export function runUserCode(code) {
   parseCheck(code)
   const names = ['song', 'base_freq', 'beat_duration', 'wavetables', 'edo',
-    'sustain_beats', 'decay_per_second', 'attack_cycles', 'release_beats', 'accent', 'final_fade_notes']
+    'attack_beats', 'decay_beats', 'decay_per_sec', 'release_beats', 'accent', 'final_fade_notes']
   const tail = '\n;return {' +
     names.map((n) => n + ': typeof ' + n + ' == "undefined" ? undefined : ' + n).join(',') + '}'
   const fn = new Function('buildWavetable', 'shiftPitch', 'toEdo', '"use strict";\n' + code + tail)
@@ -112,7 +111,7 @@ function distMultiple(x, n) {
 }
 
 function planNotes(song, opt) {
-  const { baseFreq, beat, edo, sustainBeats, accentOn, finalFadeNotes } = opt
+  const { baseFreq, beat, edo, tailSamp, accentOn, finalFadeNotes } = opt
   const notes = []
   let maxEnd = 0
   for (let p = 0; p < song.length; p++) {
@@ -142,12 +141,11 @@ function planNotes(song, opt) {
         }
         if (ratio === 0) continue
         if (ratio < 0) throw new Error(where + t(' is negative'))
-        const noteDur = duration + sustainBeats * beat
         const freq = baseFreq * approx(ratio, edo)
         if (freq > 220 * 16) {
           throw new Error(where + t(': frequency {f} Hz exceeds the 3520 Hz limit', { f: freq.toFixed(1) }))
         }
-        const nSamp = Math.floor(SR * noteDur)
+        const nSamp = Math.floor(SR * duration) + tailSamp
         let gain = 1
         if (accentOn) {
           const bpos = now / beat
@@ -177,18 +175,17 @@ function padWt(src) {
 }
 
 function getEnv(cache, n, attack, release, decayPerSec) {
-  const key = n + ':' + attack
-  let e = cache.get(key)
+  let e = cache.get(n)
   if (e) return e
   e = new Float64Array(n)
-  const step = Math.pow(decayPerSec, 4 / DECAY_BASE)
+  const step = Math.pow(decayPerSec, 1 / SR)
   let g = 1
   for (let i = 0; i < n; i++) { e[i] = g; g *= step }
   const a = Math.min(attack, n)
   for (let i = 0; i < a; i++) e[i] *= i / Math.max(1, a - 1)
   const r = Math.min(release, n)
   for (let i = 0; i < r; i++) e[n - r + i] *= 1 - i / Math.max(1, r - 1)
-  cache.set(key, e)
+  cache.set(n, e)
   return e
 }
 
@@ -196,17 +193,19 @@ export async function renderScore(vars) {
   if (!Array.isArray(vars.song) || vars.song.length === 0 || !Array.isArray(vars.song[0])) {
     throw new Error(t('Define song = [[...], ...] (each inner array is one part)'))
   }
+  const beat = vars.beat_duration ?? 0.144
+  const decayPerSec = vars.decay_per_sec ?? 0.02
+  const decayBeats = vars.decay_beats ?? 2
+  const attack = vars.attack_beats != null ? Math.max(1, Math.round(vars.attack_beats * beat * SR)) : 50
+  const release = vars.release_beats != null ? Math.max(1, Math.round(vars.release_beats * beat * SR)) : 1000
   const opt = {
     baseFreq: vars.base_freq ?? 220 * Math.pow(2, 3 / 12),
-    beat: vars.beat_duration ?? 0.144,
+    beat,
     edo: vars.edo ?? null,
-    sustainBeats: vars.sustain_beats ?? 2,
+    tailSamp: Math.round(decayBeats * beat * SR) + release,
     accentOn: vars.accent ?? false,
     finalFadeNotes: vars.final_fade_notes ?? 0,
   }
-  const decayPerSec = vars.decay_per_second ?? 0.02
-  const attackCycles = vars.attack_cycles ?? null
-  const release = vars.release_beats != null ? Math.round(vars.release_beats * opt.beat * SR) : 1000
 
   let wts = vars.wavetables
   if (!wts || !wts.length) wts = [defaultWavetable()]
@@ -223,9 +222,6 @@ export async function renderScore(vars) {
     for (const nt of plan.notes) {
       const wt = wts[nt.part % wts.length]
       const L = wt.length - 1
-      const attack = attackCycles != null
-        ? Math.max(1, Math.round(SR / nt.freq * attackCycles))
-        : 50
       const env = getEnv(envCache, nt.nSamp, attack, release, decayPerSec)
       const inc = L * nt.freq / SR
       const start = nt.start
@@ -253,5 +249,12 @@ export async function renderScore(vars) {
     audio[audio.length - tail2 + i] *= 1 - (i + 40000 - tail2) / 39999
   }
 
-  return { audio, notes: plan.notes, noteCount: plan.notes.length, seconds: audio.length / SR, beat: opt.beat }
+  return {
+    audio,
+    notes: plan.notes,
+    noteCount: plan.notes.length,
+    seconds: audio.length / SR,
+    beat,
+    env: { attackSec: attack / SR, decayBeats, decayPerSec, releaseSec: release / SR, beat },
+  }
 }
