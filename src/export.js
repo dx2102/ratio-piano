@@ -57,7 +57,8 @@ export async function encodeMp3(f64) {
   return new Blob(parts, { type: 'audio/mpeg' })
 }
 
-const CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15]
+const GM_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15]
+const MPE_CHANNELS = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15]
 const PPQ = 480
 
 function vlq(n) {
@@ -66,15 +67,65 @@ function vlq(n) {
   return out
 }
 
-export function encodeMidi(notes, beat) {
+export function encodeMidi(notes, beat, mode = 'bend') {
   const events = []
-  const chans = CHANNELS.map((ch) => ({ ch, bend: -1, ends: [] }))
+  const push = (tick, pri, data) => {
+    const e = { tick, pri, data }
+    events.push(e)
+    return e
+  }
   const lastOff = new Map()
+  const noteOnOff = (tick, endTick, ch, pitch, vel) => {
+    const key = ch * 128 + pitch
+    const prev = lastOff.get(key)
+    if (prev && prev.tick > tick) prev.tick = tick
+    push(tick, 3, [0x90 | ch, pitch, vel])
+    lastOff.set(key, push(endTick, 1, [0x80 | ch, pitch, 0]))
+  }
+  const chans = (mode === 'mpe' ? MPE_CHANNELS : GM_CHANNELS).map((ch) => ({ ch, bend: -1, ends: [] }))
+  const keys = new Map()
   const sorted = [...notes].sort((a, b) => a.start - b.start)
   for (const nt of sorted) {
     const tick = Math.round(nt.start / SR / beat * PPQ)
     const endTick = Math.max(tick + 1, Math.round((nt.start + nt.nSamp) / SR / beat * PPQ))
     const m = 69 + 12 * Math.log2(nt.freq / 440)
+    const vel = Math.max(1, Math.min(127, Math.round(90 * nt.gain)))
+    if (mode === '12edo') {
+      noteOnOff(tick, endTick, 0, Math.max(0, Math.min(127, Math.round(m))), vel)
+      continue
+    }
+    if (mode === 'mts') {
+      const xx = Math.max(0, Math.min(126, Math.floor(m)))
+      const fr = Math.max(0, Math.min(16383, Math.round((m - xx) * 16384)))
+      const tuning = xx * 16384 + fr
+      let pick = null
+      for (let d = 0; d < 128 && !pick; d++) {
+        for (const s of d === 0 ? [0] : [d, -d]) {
+          const k = Math.round(m) + s
+          if (k < 0 || k > 127) continue
+          if (!keys.has(k)) keys.set(k, { tuning: -1, ends: [] })
+          const st = keys.get(k)
+          st.ends = st.ends.filter((e) => e > tick)
+          if (st.tuning === tuning || st.ends.length === 0) {
+            pick = [k, st]
+            break
+          }
+        }
+      }
+      if (!pick) {
+        const k0 = Math.max(0, Math.min(127, Math.round(m)))
+        if (!keys.has(k0)) keys.set(k0, { tuning: -1, ends: [] })
+        pick = [k0, keys.get(k0)]
+      }
+      const [k, st] = pick
+      if (st.tuning !== tuning) {
+        st.tuning = tuning
+        push(tick, 2, [0xf0, 11, 0x7f, 0x7f, 0x08, 0x02, 0, 1, k, xx, fr >> 7, fr & 0x7f, 0xf7])
+      }
+      st.ends.push(endTick)
+      noteOnOff(tick, endTick, 0, k, vel)
+      continue
+    }
     const pitch = Math.max(0, Math.min(127, Math.round(m)))
     const bend = Math.max(0, Math.min(16383, Math.round(8192 + (m - pitch) * 4096)))
     for (const c of chans) c.ends = c.ends.filter((e) => e > tick)
@@ -83,27 +134,29 @@ export function encodeMidi(notes, beat) {
     if (!c) c = chans.reduce((a, b) => Math.max(...a.ends) <= Math.max(...b.ends) ? a : b)
     if (c.bend !== bend) {
       c.bend = bend
-      events.push({ tick, pri: 2, data: [0xe0 | c.ch, bend & 0x7f, bend >> 7] })
+      push(tick, 2, [0xe0 | c.ch, bend & 0x7f, bend >> 7])
     }
     c.ends.push(endTick)
-    const vel = Math.max(1, Math.min(127, Math.round(90 * nt.gain)))
-    const key = c.ch * 128 + pitch
-    const prev = lastOff.get(key)
-    if (prev && prev.tick > tick) prev.tick = tick
-    const off = { tick: endTick, pri: 1, data: [0x80 | c.ch, pitch, 0] }
-    lastOff.set(key, off)
-    events.push({ tick, pri: 3, data: [0x90 | c.ch, pitch, vel] })
-    events.push(off)
+    noteOnOff(tick, endTick, c.ch, pitch, vel)
   }
   const tempo = Math.min(0xffffff, Math.round(beat * 1e6))
-  events.push({ tick: 0, pri: 0, data: [0xff, 0x51, 0x03, tempo >> 16, (tempo >> 8) & 0xff, tempo & 0xff] })
-  for (const c of chans) {
-    if (c.bend === -1) continue
-    events.push({ tick: 0, pri: 0, data: [0xc0 | c.ch, 0] })
-    events.push({ tick: 0, pri: 0, data: [0xb0 | c.ch, 0x65, 0] })
-    events.push({ tick: 0, pri: 0, data: [0xb0 | c.ch, 0x64, 0] })
-    events.push({ tick: 0, pri: 0, data: [0xb0 | c.ch, 0x06, 2] })
-    events.push({ tick: 0, pri: 0, data: [0xb0 | c.ch, 0x26, 0] })
+  push(0, 0, [0xff, 0x51, 0x03, tempo >> 16, (tempo >> 8) & 0xff, tempo & 0xff])
+  if (mode === 'mts' || mode === '12edo') {
+    push(0, 0, [0xc0, 0])
+  } else {
+    if (mode === 'mpe') {
+      push(0, 0, [0xb0, 0x65, 0])
+      push(0, 0, [0xb0, 0x64, 0x06])
+      push(0, 0, [0xb0, 0x06, 15])
+    }
+    for (const c of chans) {
+      if (c.bend === -1) continue
+      push(0, 0, [0xc0 | c.ch, 0])
+      push(0, 0, [0xb0 | c.ch, 0x65, 0])
+      push(0, 0, [0xb0 | c.ch, 0x64, 0])
+      push(0, 0, [0xb0 | c.ch, 0x06, 2])
+      push(0, 0, [0xb0 | c.ch, 0x26, 0])
+    }
   }
   events.sort((a, b) => a.tick - b.tick || a.pri - b.pri)
   const track = []

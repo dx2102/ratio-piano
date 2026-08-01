@@ -396,7 +396,8 @@ async function doExport(kind) {
     if (dirty || !lastRender) await doRender()
     if (dirty || !lastRender) return
     const name = await exportName()
-    if (kind === 'midi') download(encodeMidi(lastRender.notes, lastRender.beat), name + '.mid')
+    const midi = { midi: ['bend', ''], mpe: ['mpe', ' (MPE)'], mts: ['mts', ' (MTS)'], '12edo': ['12edo', ' (12edo)'] }[kind]
+    if (midi) download(encodeMidi(lastRender.notes, lastRender.beat, midi[0]), name + midi[1] + '.mid')
     else if (kind === 'wav') download(encodeWav(lastRender.audio), name + '.wav')
     else download(await encodeMp3(lastRender.audio), name + '.mp3')
   } finally {
@@ -404,9 +405,9 @@ async function doExport(kind) {
     exporting = false
   }
 }
-$('btn-exp-midi').onclick = () => doExport('midi')
-$('btn-exp-wav').onclick = () => doExport('wav')
-$('btn-exp-mp3').onclick = () => doExport('mp3')
+for (const kind of ['midi', 'mpe', 'mts', '12edo', 'wav', 'mp3']) {
+  $('btn-exp-' + kind).onclick = () => doExport(kind)
+}
 
 for (const r of document.querySelectorAll('input[name=uilang]')) {
   r.checked = r.value === settings.lang
