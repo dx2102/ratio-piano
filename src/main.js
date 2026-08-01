@@ -16,6 +16,7 @@ import { listProjects, getProject, putProject, deleteProject } from './db.js'
 import bachCMinor from './scores/bach_cminor.js?raw'
 import bachCMajor from './scores/bach_cmajor.js?raw'
 import twinkle from './scores/twinkle.js?raw'
+import { encodeMidi, encodeWav, encodeMp3 } from './export.js'
 import { initWave, setWaveAudio, setWaveNotes, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
 import { initLang, getLang, t } from './i18n.js'
@@ -46,6 +47,8 @@ let dragging = false
 let dragFrac = 0
 let playSchedule = []
 let lastHlKey = ''
+let lastRender = null
+let exporting = false
 
 const cmExtensions = [
   Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { doRender(); return true } }])),
@@ -255,7 +258,8 @@ async function doRender() {
   const t0 = performance.now()
   try {
     const vars = runUserCode(code)
-    const { audio, notes } = await renderScore(vars)
+    const { audio, notes, beat } = await renderScore(vars)
+    lastRender = { audio, notes, beat }
     playSchedule = []
     const locs = songLocations(code)
     if (locs) {
@@ -364,6 +368,46 @@ for (const r of document.querySelectorAll('input[name=wavemode]')) {
     saveSettings()
   }
 }
+function download(blob, name) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}
+
+async function exportName() {
+  let name = ''
+  if (currentDemo != null) name = DEMOS[currentDemo].name
+  else if (currentId != null) {
+    const p = await getProject(currentId)
+    if (p) name = p.name
+  }
+  return (name || t('Untitled')).replace(/[/\\:*?"<>|]/g, '-')
+}
+
+async function doExport(kind) {
+  if (exporting) return
+  exporting = true
+  const btns = document.querySelectorAll('#export-btns button')
+  for (const b of btns) b.disabled = true
+  try {
+    while (rendering) await new Promise((r) => setTimeout(r, 50))
+    if (dirty || !lastRender) await doRender()
+    if (dirty || !lastRender) return
+    const name = await exportName()
+    if (kind === 'midi') download(encodeMidi(lastRender.notes, lastRender.beat), name + '.mid')
+    else if (kind === 'wav') download(encodeWav(lastRender.audio), name + '.wav')
+    else download(await encodeMp3(lastRender.audio), name + '.mp3')
+  } finally {
+    for (const b of btns) b.disabled = false
+    exporting = false
+  }
+}
+$('btn-exp-midi').onclick = () => doExport('midi')
+$('btn-exp-wav').onclick = () => doExport('wav')
+$('btn-exp-mp3').onclick = () => doExport('mp3')
+
 for (const r of document.querySelectorAll('input[name=uilang]')) {
   r.checked = r.value === settings.lang
   r.onchange = () => {

@@ -29,6 +29,14 @@
         </div>
         <label class="cursor-pointer"><input type="checkbox" id="opt-hover"> <span data-i18n>Auto-render when hovering the top bar</span></label>
         <div>
+          <div class="font-bold mb-1" data-i18n>Export</div>
+          <div id="export-btns" class="flex gap-2">
+            <button id="btn-exp-midi" class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI</button>
+            <button id="btn-exp-wav" class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">WAV</button>
+            <button id="btn-exp-mp3" class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MP3</button>
+          </div>
+        </div>
+        <div>
           <div class="font-bold mb-1" data-i18n>Language</div>
           <label class="block cursor-pointer"><input type="radio" name="uilang" value="auto"> <span data-i18n>Auto</span></label>
           <label class="block cursor-pointer"><input type="radio" name="uilang" value="zh"> 中文</label>

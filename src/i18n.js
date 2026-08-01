@@ -11,6 +11,7 @@ const ZH = {
   'Peak (min/max)': '峰值（最大最小）',
   'Loudness (RMS)': '响度（均方根）',
   'Auto-render when hovering the top bar': '悬停播放条时自动渲染',
+  'Export': '导出',
   'Language': '语言',
   'Auto': '自动',
   'Rename': '重命名',

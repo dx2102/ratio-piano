@@ -253,5 +253,5 @@ export async function renderScore(vars) {
     audio[audio.length - tail2 + i] *= 1 - (i + 40000 - tail2) / 39999
   }
 
-  return { audio, notes: plan.notes, noteCount: plan.notes.length, seconds: audio.length / SR }
+  return { audio, notes: plan.notes, noteCount: plan.notes.length, seconds: audio.length / SR, beat: opt.beat }
 }
