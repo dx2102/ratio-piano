@@ -391,10 +391,10 @@ function updateEnvView() {
   ctx.stroke()
   const f = (v) => String(+v.toFixed(4))
   $('envinfo').textContent =
-    'attack_beats  ' + f(e.attackSec / e.beat) + '\n' +
-    'decay_beats   ' + f(e.decayBeats) + '\n' +
-    'decay_per_sec ' + f(e.decayPerSec) + '\n' +
-    'release_beats ' + f(e.releaseSec / e.beat)
+    'attack_beats     ' + f(e.attackSec / e.beat) + '\n' +
+    'decay_beats      ' + f(e.decayBeats) + '\n' +
+    'decay_per_second ' + f(e.decayPerSec) + '\n' +
+    'release_beats    ' + f(e.releaseSec / e.beat)
 }
 
 for (const r of document.querySelectorAll('input[name=wavemode]')) {

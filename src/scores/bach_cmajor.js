@@ -4,7 +4,7 @@ let edo = null
 
 let attack_beats = 0.01
 let decay_beats = 1
-let decay_per_sec = 0.16
+let decay_per_second = 0.16
 let release_beats = 4
 let final_fade_notes = 16
 

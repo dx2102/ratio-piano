@@ -92,7 +92,7 @@ export function songLocations(code) {
 export function runUserCode(code) {
   parseCheck(code)
   const names = ['song', 'base_freq', 'beat_duration', 'wavetables', 'edo',
-    'attack_beats', 'decay_beats', 'decay_per_sec', 'release_beats', 'accent', 'final_fade_notes']
+    'attack_beats', 'decay_beats', 'decay_per_second', 'release_beats', 'accent', 'final_fade_notes']
   const tail = '\n;return {' +
     names.map((n) => n + ': typeof ' + n + ' == "undefined" ? undefined : ' + n).join(',') + '}'
   const fn = new Function('buildWavetable', 'shiftPitch', 'toEdo', '"use strict";\n' + code + tail)
@@ -194,7 +194,7 @@ export async function renderScore(vars) {
     throw new Error(t('Define song = [[...], ...] (each inner array is one part)'))
   }
   const beat = vars.beat_duration ?? 0.144
-  const decayPerSec = vars.decay_per_sec ?? 0.02
+  const decayPerSec = vars.decay_per_second ?? 0.02
   const decayBeats = vars.decay_beats ?? 2
   const attack = vars.attack_beats != null ? Math.max(1, Math.round(vars.attack_beats * beat * SR)) : 50
   const release = vars.release_beats != null ? Math.max(1, Math.round(vars.release_beats * beat * SR)) : 1000
