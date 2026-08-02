@@ -113,6 +113,7 @@ function distMultiple(x, n) {
 function planNotes(song, opt) {
   const { baseFreq, beat, edo, tailSamp, accentOn, finalFadeNotes } = opt
   const notes = []
+  const rests = []
   let maxEnd = 0
   for (let p = 0; p < song.length; p++) {
     const part = song[p]
@@ -139,7 +140,10 @@ function planNotes(song, opt) {
         if (typeof ratio !== 'number' || !isFinite(ratio)) {
           throw new Error(where + t(' contains {v}, check for a missing comma nearby', { v: String(ratio) }))
         }
-        if (ratio === 0) continue
+        if (ratio === 0) {
+          rests.push({ part: p, item: i, dur: duration, start: Math.floor(SR * now) })
+          continue
+        }
         if (ratio < 0) throw new Error(where + t(' is negative'))
         const freq = baseFreq * approx(ratio, edo)
         if (freq > 220 * 16) {
@@ -163,7 +167,7 @@ function planNotes(song, opt) {
       now += duration
     }
   }
-  return { notes, total: maxEnd + Math.floor(SR * 0.5) }
+  return { notes, rests, total: maxEnd + Math.floor(SR * 0.5) }
 }
 
 function padWt(src) {
@@ -252,6 +256,7 @@ export async function renderScore(vars) {
   return {
     audio,
     notes: plan.notes,
+    rests: plan.rests,
     noteCount: plan.notes.length,
     seconds: audio.length / SR,
     beat,

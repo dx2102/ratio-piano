@@ -258,14 +258,18 @@ async function doRender() {
   const t0 = performance.now()
   try {
     const vars = runUserCode(code)
-    const { audio, notes, beat, env } = await renderScore(vars)
+    const { audio, notes, rests, beat, env } = await renderScore(vars)
     lastRender = { audio, notes, beat, env }
     playSchedule = []
     const locs = songLocations(code)
     if (locs) {
       for (const nt of notes) {
         const r = locs[nt.part] && locs[nt.part][nt.item]
-        if (r) playSchedule.push({ t0: nt.start / SR, t1: nt.start / SR + nt.dur, from: r[0], to: r[1] })
+        if (r) playSchedule.push({ t0: nt.start / SR, t1: nt.start / SR + nt.dur, from: r[0], to: r[1], rest: false })
+      }
+      for (const rs of rests) {
+        const r = locs[rs.part] && locs[rs.part][rs.item]
+        if (r) playSchedule.push({ t0: rs.start / SR, t1: rs.start / SR + rs.dur, from: r[0], to: r[1], rest: true })
       }
     }
     player.loadAudio(audio)
@@ -552,12 +556,12 @@ function updateHighlight() {
     for (const ev of playSchedule) {
       if (ev.t0 <= pos && pos < ev.t1 && !seen.has(ev.from)) {
         seen.add(ev.from)
-        ranges.push([ev.from, ev.to])
+        ranges.push([ev.from, ev.to, ev.rest])
       }
     }
     ranges.sort((a, b) => a[0] - b[0])
   }
-  const key = ranges.map((r) => r[0] + ':' + r[1]).join(',')
+  const key = ranges.map((r) => r[0] + ':' + r[1] + (r[2] ? 'r' : '')).join(',')
   if (key !== lastHlKey) {
     lastHlKey = key
     editor.dispatch({ effects: setPlaying.of(ranges) })
@@ -587,6 +591,7 @@ init().then(() => {
 })
 
 window.__render = doRender
+window.__schedule = () => playSchedule
 window.__getStatus = () => $('status').textContent + '|' + $('error').textContent
 window.__player = player
 window.__editor = editor

@@ -4,6 +4,7 @@ import { Decoration, EditorView } from '@codemirror/view'
 export const setPlaying = StateEffect.define()
 
 const mark = Decoration.mark({ class: 'cm-playing' })
+const restMark = Decoration.mark({ class: 'cm-playing-rest' })
 
 const playingField = StateField.define({
   create: () => Decoration.none,
@@ -11,7 +12,7 @@ const playingField = StateField.define({
     if (tr.docChanged) deco = deco.map(tr.changes)
     for (const e of tr.effects) {
       if (e.is(setPlaying)) {
-        deco = Decoration.set(e.value.map(([from, to]) => mark.range(from, to)), true)
+        deco = Decoration.set(e.value.map(([from, to, rest]) => (rest ? restMark : mark).range(from, to)), true)
       }
     }
     return deco
@@ -21,6 +22,7 @@ const playingField = StateField.define({
 
 const playingTheme = EditorView.theme({
   '.cm-playing': { outline: '2px solid #000' },
+  '.cm-playing-rest': { outline: '2px solid rgba(0, 0, 0, 0.35)' },
 })
 
 export const highlightExtension = [playingField, playingTheme]
