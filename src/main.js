@@ -5,7 +5,7 @@ import {
   drawSelection, dropCursor, rectangularSelection, crosshairCursor, highlightActiveLine,
 } from '@codemirror/view'
 import { EditorState, Prec } from '@codemirror/state'
-import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
+import { history, defaultKeymap, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { indentOnInput, syntaxHighlighting, defaultHighlightStyle, bracketMatching } from '@codemirror/language'
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import { javascript } from '@codemirror/lang-javascript'
@@ -66,7 +66,7 @@ const cmExtensions = [
   crosshairCursor(),
   highlightActiveLine(),
   highlightSelectionMatches(),
-  keymap.of([...defaultKeymap, ...searchKeymap, ...historyKeymap]),
+  keymap.of([...defaultKeymap, ...searchKeymap, ...historyKeymap, indentWithTab]),
   javascript(),
   highlightExtension,
   EditorView.updateListener.of((u) => {
