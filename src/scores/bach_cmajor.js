@@ -1,3 +1,5 @@
+// J. S. Bach, Prelude in C major, BWV 846, from The Well-Tempered Clavier, Book I
+
 let base_freq = 261.63
 let beat_duration = 0.2
 let edo = null

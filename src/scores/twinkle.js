@@ -1,3 +1,5 @@
+// Twinkle Twinkle Little Star, traditional melody from the French song "Ah! vous dirai-je, maman" (18th century), composer unknown
+
 let base_freq = 220 * 2**(3/12)
 let beat_duration = 0.5
 

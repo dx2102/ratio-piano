@@ -1,3 +1,5 @@
+// J. S. Bach, Prelude in C minor, BWV 847, from The Well-Tempered Clavier, Book I
+
 let base_freq = 220 * 2**(3/12)
 let beat_duration = 0.144
 let edo = null

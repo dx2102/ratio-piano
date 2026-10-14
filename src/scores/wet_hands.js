@@ -1,3 +1,5 @@
+// Wet Hands, composed by C418, from the Minecraft soundtrack
+
 let base_freq = 220 * 2**(0/12)
 let beat_duration = 0.4
 

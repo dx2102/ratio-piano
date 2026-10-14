@@ -1,3 +1,5 @@
+// Zelda's Lullaby, composed by Koji Kondo, from Nintendo's The Legend of Zelda series
+
 let base_freq = 220 * 2**(10/12)
 let beat_duration = 0.3
 

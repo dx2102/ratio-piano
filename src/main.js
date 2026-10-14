@@ -35,6 +35,7 @@ function saveSettings() {
 initLang(settings.lang)
 
 const DEMOS = [
+  { name: t('Twinkle Twinkle Little Star'), code: twinkle },
   { name: t('Bach Prelude in C minor (just intonation)'), code: bachCMinor },
   { name: t('Bach Prelude in C major (just intonation)'), code: bachCMajor },
   { name: t("Zelda's Lullaby (just intonation)"), code: zeldaLullaby },
