@@ -16,6 +16,8 @@ import { listProjects, getProject, putProject, deleteProject } from './db.js'
 import bachCMinor from './scores/bach_cminor.js?raw'
 import bachCMajor from './scores/bach_cmajor.js?raw'
 import twinkle from './scores/twinkle.js?raw'
+import zeldaLullaby from './scores/zelda_lullaby.js?raw'
+import wetHands from './scores/wet_hands.js?raw'
 import { encodeMidi, encodeWav, encodeMp3 } from './export.js'
 import { initWave, setWaveAudio, setWaveNotes, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
@@ -35,6 +37,8 @@ initLang(settings.lang)
 const DEMOS = [
   { name: t('Bach Prelude in C minor (just intonation)'), code: bachCMinor },
   { name: t('Bach Prelude in C major (just intonation)'), code: bachCMajor },
+  { name: t("Zelda's Lullaby (just intonation)"), code: zeldaLullaby },
+  { name: t('Minecraft: Wet Hands (just intonation)'), code: wetHands },
 ]
 
 let currentId = null

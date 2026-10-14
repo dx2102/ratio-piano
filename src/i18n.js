@@ -35,6 +35,8 @@ const ZH = {
   'Twinkle Twinkle Little Star': '小星星',
   'Bach Prelude in C minor (just intonation)': '巴赫 C 小调前奏曲（纯律）',
   'Bach Prelude in C major (just intonation)': '巴赫 C 大调前奏曲（纯律）',
+  "Zelda's Lullaby (just intonation)": '塞尔达摇篮曲（纯律）',
+  'Minecraft: Wet Hands (just intonation)': '我的世界 Wet Hands（纯律）',
   'Delete "{name}"?': '删除「{name}」？',
   'New name:': '新名字：',
   'Line {n}: ': '第 {n} 行：',
