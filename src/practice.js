@@ -270,8 +270,8 @@ function drawIdentify(box) {
 }
 
 function drawCommon(box) {
-  box.append(el('p', 'mb-1', t('The note {n} appears several times in this excerpt (red marks). In one version it always stays the same; in the other it moves by a syntonic comma (81/80) halfway through. Which version keeps it fixed?', { n: q.note })))
-  box.append(el('p', 'mb-3 text-sm text-gray-500', t('Ratios are relative to the tonic.')))
+  box.append(el('p', 'mb-1', t('The note {n} appears several times in this excerpt. In one version it always stays the same; in the other it moves by a syntonic comma (81/80) halfway through. Which version keeps it fixed?', { n: q.note })))
+  box.append(el('p', 'mb-3 text-sm text-gray-500', t('Gray marks: the same in both versions. Red marks: moved in one of the two versions. Ratios are relative to the tonic.')))
   abRow(box)
   answerRow(box, ['A', 'B'].map((x) => t('{x} stays fixed', { x })))
   if (chosen == null) return
@@ -347,17 +347,19 @@ function drawLabel(box) {
   box.append(el('p', 'text-sm text-gray-500 mt-1', t('The simplest is not always the best sounding; the transcription is there for comparison.')))
 }
 
-// 进度条：灰底、黑色播放头，红线标出题目关心的音（聚焦时放的是和弦，不画）
+// 进度条：灰底、黑色播放头，红线标出题目关心的音，灰线标出两版都一样的音（共同音题），聚焦时放的是和弦，不画
 let head = null
 function drawBar(box) {
   const len = audios[0] ? audios[0].length / SR : 1
   const bar = el('div', 'relative h-3 bg-gray-100 border border-gray-300 rounded mb-4')
   if (!(settings.focus && focusAudios.length)) {
-    for (const m of q.marks || []) {
-      const d = el('div', 'absolute top-0 bottom-0 w-0.5 bg-red-600')
+    const mark = (m, color) => {
+      const d = el('div', 'absolute top-0 bottom-0 w-0.5 ' + color)
       d.style.left = (m / len * 100) + '%'
       bar.append(d)
     }
+    for (const m of q.sameMarks || []) mark(m, 'bg-gray-400')
+    for (const m of q.marks || []) mark(m, 'bg-red-600')
   }
   head = el('div', 'absolute top-0 bottom-0 w-0.5 bg-black')
   head.style.display = 'none'

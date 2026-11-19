@@ -318,7 +318,8 @@ export function makeCommonTone(pieces, beats, rnd = Math.random) {
       type: 'common',
       note: fmtRatio(base),
       comma,
-      marks: members.map((n) => n.t0 - win[0]),
+      marks: members.filter((n) => n.t0 >= mid).map((n) => n.t0 - win[0]), // 有一版挪了的位置（进度条上画红线）
+      sameMarks: members.filter((n) => n.t0 < mid).map((n) => n.t0 - win[0]), // 两版一样的位置（画灰线）
       moveAt: mid - win[0],
       written: writtenAs(members),
       options: fixedFirst ? [fixed, moved] : [moved, fixed],
