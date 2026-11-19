@@ -14,16 +14,16 @@ let opts = null
 let notes = []
 let range = [0, 1]
 let shown = null // 当前画的是哪次渲染的结果，渲染结果换了就重新准备
-let tailSec = null // 右上角输入框：余音尾巴的秒数（乐谱时值结束之后）；null 表示自动
+let tailBeats = null // 右上角输入框：余音尾巴有几拍（乐谱时值结束之后）；null 表示自动
 
 // 每个音听得见的时间段 [t0, t1]。自动时和练习页一样：响度还剩开头的 1/4 以上都算在响；
-// 输入了秒数就是乐谱时值结束后再响这么久。两种都不超过引擎实际渲染的长度
+// 输入了拍数就是乐谱时值结束后再响这么多拍。两种都不超过引擎实际渲染的长度
 function prepare(render) {
   shown = render
-  const spans = tailSec == null ? withAudibleSpan(render.notes, render.env.decayPerSec)
+  const spans = tailBeats == null ? withAudibleSpan(render.notes, render.env.decayPerSec)
     : render.notes.map((n) => {
       const t0 = n.start / SR
-      return { ...n, t0, t1: t0 + Math.min(n.nSamp / SR, n.dur + tailSec) }
+      return { ...n, t0, t1: t0 + Math.min(n.nSamp / SR, n.dur + tailBeats * render.beat) }
     })
   notes = spans.map((n) => ({ ...n, y: Math.log2(n.freq) }))
   const ys = notes.map((n) => n.y)
@@ -165,17 +165,17 @@ export function initVis(rootEl, o) {
   tail.className = 'flex items-center gap-1 px-2 h-9 border border-gray-500 rounded-lg bg-white text-sm'
   tail.title = t('Leave empty for automatic: until the note decays to 1/4 of its loudness')
   const input = document.createElement('input')
-  input.type = 'number'
-  input.min = '0'
-  input.step = '0.1'
+  // 用文本框而不是 type=number：数字框在 Firefox 等浏览器里自带上下箭头。inputmode 让手机弹数字键盘
+  input.type = 'text'
+  input.inputMode = 'decimal'
   input.placeholder = t('auto')
   input.className = 'w-14 px-1 border border-gray-300 rounded text-right'
   input.oninput = () => {
     const v = parseFloat(input.value)
-    tailSec = input.value === '' || !(v >= 0) ? null : v
+    tailBeats = input.value === '' || !(v >= 0) ? null : v
     if (shown) prepare(shown)
   }
-  tail.append(t('Tail'), input, t('s'))
+  tail.append(t('Tail'), input, t('beats'))
   top.append(tail)
   const mk = (text, fn, title) => {
     const b = document.createElement('button')
