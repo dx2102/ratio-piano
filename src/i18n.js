@@ -51,6 +51,7 @@ const ZH = {
   ': frequency {f} Hz exceeds the 3520 Hz limit': '：频率 {f} Hz 超过上限 3520 Hz',
   'Define song = [[...], ...] (each inner array is one part)': '需要定义 song = [[...], ...]（每个内层数组是一个声部）',
   'Practice': '练习',
+  'No question can be made from the demo scores.': '示例乐谱里出不了这一级的题。',
   'keys 1–{n} play, Enter next': '数字键 1–{n} 播放，Enter 下一题',
   'Visualization': '可视化',
   'Play / pause (Space)': '播放 / 暂停（空格）',

@@ -75,12 +75,16 @@ async function next() {
   draw(t('Rendering…'))
   try {
     if (!pieces) pieces = DEMOS.map(loadPiece)
-    q = level === 1 ? makeLevel1(pieces) : makeLevel2(pieces)
-    audios = []
-    for (const o of q.options) audios.push((await renderScore(level === 1 ? o : o.vars, q.clip)).audio)
+    // 全部渲染完才换上新题，免得渲染途中按数字键放出半截
+    const nq = level === 1 ? makeLevel1(pieces) : makeLevel2(pieces)
+    if (!nq) throw new Error(t('No question can be made from the demo scores.'))
+    const out = []
+    for (const o of nq.options) out.push((await renderScore(level === 1 ? o : o.vars, nq.clip)).audio)
     let peak = 0
-    for (const a of audios) for (let k = 0; k < a.length; k++) peak = Math.max(peak, Math.abs(a[k]))
+    for (const a of out) for (let k = 0; k < a.length; k++) peak = Math.max(peak, Math.abs(a[k]))
     gain = peak > 0 ? 0.9 / peak : 0
+    audios = out
+    q = nq
     draw()
   } catch (e) {
     q = null
