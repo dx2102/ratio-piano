@@ -12,17 +12,16 @@
       <div class="flex items-center gap-1 px-2 py-1.5 border-b border-gray-200">
         <div class="flex bg-gray-50 rounded-lg border border-gray-500 overflow-hidden">
           <button id="tab-files" data-i18n-title class="w-7 h-7 flex items-center justify-center bg-gray-200" title="My scores">📂</button>
-          <button id="tab-demos" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Demo scores">📚</button>
           <button id="tab-env" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Envelope">📊</button>
           <button id="tab-export" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Export">📤</button>
           <button id="tab-settings" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Settings">⚙️</button>
         </div>
         <button id="btn-practice" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="Practice">🎯</button>
         <span class="flex-1"></span>
+        <button id="btn-newfolder" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="New folder">🗂️</button>
         <button id="btn-new" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="New score">＋</button>
       </div>
       <ul id="file-list" class="flex-1 overflow-y-auto"></ul>
-      <ul id="demo-list" style="display:none" class="flex-1 overflow-y-auto"></ul>
       <div id="envpanel" style="display:none" class="flex-1 overflow-y-auto px-3 py-3 flex-col gap-2">
         <div class="font-bold" data-i18n>Envelope</div>
         <canvas id="envcanvas" class="w-full h-40 block border border-gray-200"></canvas>
@@ -81,11 +80,7 @@
       </div>
     </main>
   </div>
-  <div id="ctxmenu" class="hidden fixed bg-white border border-gray-500 rounded-lg overflow-hidden shadow-lg z-50 text-base py-1">
-    <div id="ctx-rename" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer">Rename</div>
-    <div id="ctx-move" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer">Move to folder…</div>
-    <div id="ctx-delete" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer text-red-600">Delete</div>
-  </div>
+  <div id="ctxmenu" class="hidden fixed bg-white border border-gray-500 rounded-lg overflow-hidden shadow-lg z-50 text-base py-1"></div>
   <div id="vis" class="fixed inset-0 z-40 bg-white"></div>
   <div id="practice" class="fixed inset-0 z-40 bg-white flex-col"></div>
   <script type="module" src="/src/main.js"></script>

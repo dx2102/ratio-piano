@@ -12,11 +12,12 @@ import { javascript } from '@codemirror/lang-javascript'
 import { setDiagnostics } from '@codemirror/lint'
 import { runUserCode, renderScore, songLocations, SR } from './engine.js'
 import { setPlaying, highlightExtension } from './highlight.js'
-import { listProjects, getProject, putProject, deleteProject } from './db.js'
+import { listProjects, getProject, putProject } from './db.js'
 import twinkleTemplate from './scores/twinkle_template.js?raw'
 import { DEMOS } from './demos.js'
 import { initPractice } from './practice.js'
 import { initVis } from './vis.js'
+import { initFileTree } from './files.js'
 import { encodeMidi, encodeWav, encodeMp3 } from './export.js'
 import { initWave, setWaveAudio, setWaveNotes, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
@@ -25,7 +26,7 @@ import { initLang, getLang, t } from './i18n.js'
 const $ = (id) => document.getElementById(id)
 
 const settings = Object.assign(
-  { waveMode: 'peak', hoverRender: true, loop: true, lang: 'auto', collapsed: [] },
+  { waveMode: 'roll', hoverRender: true, loop: true, lang: 'auto' },
   JSON.parse(localStorage.getItem('ratio-music-settings') || '{}'),
 )
 function saveSettings() {
@@ -126,92 +127,29 @@ function fmtClock(s) {
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
 }
 
-let ctxTargetId = null
-
-// 文件夹：每个乐谱可以有一个 folder 字段（文件夹名），没有就在最外层。不单独存文件夹，
-// 文件夹里的乐谱都移走了，文件夹也就没了。列表里先列文件夹（按名字排），再列不在文件夹里的乐谱
-function fileItem(p, indent) {
-  const li = document.createElement('li')
-  li.className = (indent ? 'pl-8 pr-3' : 'px-3') + ' py-2 cursor-pointer border-b border-gray-100 ' +
-    (p.id === currentId ? 'bg-gray-200' : 'hover:bg-gray-100')
-  const name = document.createElement('div')
-  name.textContent = p.name
-  name.className = 'truncate'
-  const time = document.createElement('div')
-  time.textContent = fmtAgo(p.mtime)
-  time.className = 'text-sm text-gray-500'
-  li.appendChild(name)
-  li.appendChild(time)
-  li.onpointerdown = (e) => { if (e.button === 0) openProject(p.id) }
-  li.oncontextmenu = (e) => {
-    e.preventDefault()
-    ctxTargetId = p.id
-    const m = $('ctxmenu')
-    m.classList.remove('hidden')
-    m.style.left = Math.min(e.clientX, window.innerWidth - 170) + 'px'
-    m.style.top = Math.min(e.clientY, window.innerHeight - 120) + 'px'
-  }
-  return li
-}
-
-function folderItem(name, count) {
-  const open = !settings.collapsed.includes(name)
-  const li = document.createElement('li')
-  li.className = 'px-3 py-1.5 cursor-pointer border-b border-gray-100 bg-gray-50 hover:bg-gray-100 truncate select-none'
-  li.textContent = (open ? '▾ 📁 ' : '▸ 📁 ') + name + ' (' + count + ')'
-  li.title = t('Click to fold, right-click to rename')
-  li.onpointerdown = (e) => {
-    if (e.button !== 0) return
-    settings.collapsed = open ? [...settings.collapsed, name] : settings.collapsed.filter((x) => x !== name)
-    saveSettings()
-    refreshList()
-  }
-  li.oncontextmenu = (e) => {
-    e.preventDefault()
-    renameFolder(name)
-  }
-  return li
-}
-
-async function folderNames() {
-  return [...new Set((await listProjects()).map((p) => p.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-}
-
-// 改文件夹名就是改里面每个乐谱的 folder 字段；改成空的，里面的乐谱就回到最外层（不删乐谱）。
-// 不动 mtime，免得列表顺序因为整理文件夹而变
-async function renameFolder(name) {
-  const input = prompt(t('Rename folder "{name}" (leave empty to move its scores out of the folder):', { name }), name)
-  if (input == null) return
-  const to = input.trim()
-  if (to === name) return
-  for (const p of await listProjects()) {
-    if (p.folder !== name) continue
-    if (to) p.folder = to
-    else delete p.folder
-    await putProject(p)
-  }
-  settings.collapsed = settings.collapsed.filter((x) => x !== name)
-  saveSettings()
-  await refreshList()
-}
-
-async function refreshList() {
-  const projects = await listProjects()
-  const ul = $('file-list')
-  ul.innerHTML = ''
-  const folders = new Map()
-  for (const p of projects) {
-    if (!p.folder) continue
-    if (!folders.has(p.folder)) folders.set(p.folder, [])
-    folders.get(p.folder).push(p)
-  }
-  for (const name of [...folders.keys()].sort((a, b) => a.localeCompare(b))) {
-    const items = folders.get(name)
-    ul.appendChild(folderItem(name, items.length))
-    if (!settings.collapsed.includes(name)) for (const p of items) ul.appendChild(fileItem(p, true))
-  }
-  for (const p of projects) if (!p.folder) ul.appendChild(fileItem(p, false))
-}
+// 文件树（嵌套文件夹、示例文件夹、拖动、右键 / 长按菜单）在 files.js
+const files = initFileTree({
+  list: $('file-list'),
+  menu: $('ctxmenu'),
+  demos: DEMOS,
+  current: () => ({ id: currentDemo == null ? currentId : null, demo: currentDemo }),
+  openProject,
+  openDemo,
+  fmtAgo,
+  // 删掉的是正在编辑的乐谱：打开最近的另一首，一首都不剩就新建一首
+  onDeleted: async (id) => {
+    if (id !== currentId) return
+    const rest = await listProjects()
+    if (rest.length === 0) {
+      currentId = await putProject({ name: t('Twinkle Twinkle Little Star'), code: twinkleTemplate, mtime: Date.now() })
+      setCode(twinkleTemplate)
+    } else {
+      currentId = rest[0].id
+      setCode(rest[0].code)
+    }
+  },
+})
+const refreshList = () => files.refresh()
 
 async function openProject(id) {
   if (id === currentId && currentDemo == null) return
@@ -222,8 +160,7 @@ async function openProject(id) {
   currentDemo = null
   setCode(p.code)
   clearTimeout(saveTimer)
-  renderDemoList()
-  await refreshList()
+  files.render()
 }
 
 async function openDemo(i) {
@@ -233,8 +170,7 @@ async function openDemo(i) {
   currentDemo = i
   setCode(DEMOS[i].code)
   clearTimeout(saveTimer)
-  renderDemoList()
-  await refreshList()
+  files.render()
 }
 
 async function forkDemo() {
@@ -252,21 +188,7 @@ async function forkDemo() {
   }
   currentId = await putProject({ name: demo.name + ' - ' + (n + 1), code: getCode(), mtime: Date.now() })
   forking = false
-  renderDemoList()
   await refreshList()
-}
-
-function renderDemoList() {
-  const ul = $('demo-list')
-  ul.innerHTML = ''
-  DEMOS.forEach((d, i) => {
-    const li = document.createElement('li')
-    li.className = 'px-3 py-2 cursor-pointer border-b border-gray-100 truncate ' +
-      (i === currentDemo ? 'bg-gray-200' : 'hover:bg-gray-100')
-    li.textContent = d.name
-    li.onpointerdown = (e) => { if (e.button === 0) openDemo(i) }
-    ul.appendChild(li)
-  })
 }
 
 async function init() {
@@ -277,7 +199,6 @@ async function init() {
   }
   currentId = projects[0].id
   setCode(projects[0].code)
-  renderDemoList()
   await refreshList()
 }
 
@@ -385,29 +306,29 @@ $('btn-sidebar').onpointerdown = (e) => {
   $('btn-sidebar').textContent = open ? '▶' : '◀'
 }
 
+$('btn-newfolder').onclick = () => files.newFolder()
 $('btn-new').onpointerdown = async (e) => {
   if (e.button !== 0) return
   await saveCurrent()
   // 新乐谱放进当前乐谱所在的文件夹
-  const cur = currentId != null ? await getProject(currentId) : null
   const p = { name: t('Untitled'), code: twinkleTemplate, mtime: Date.now() }
-  if (cur?.folder) p.folder = cur.folder
+  const folder = files.currentFolder()
+  if (folder) p.folder = folder
   const id = await putProject(p)
   currentId = id
   currentDemo = null
   setCode(twinkleTemplate)
-  renderDemoList()
   await refreshList()
 }
 
 const TAB_ON = 'w-7 h-7 flex items-center justify-center bg-gray-200'
 const TAB_OFF = 'w-7 h-7 flex items-center justify-center hover:bg-gray-100'
-const TABS = ['files', 'demos', 'env', 'export', 'settings']
+const TABS = ['files', 'env', 'export', 'settings']
 function setTab(tab) {
   for (const t of TABS) $('tab-' + t).className = t === tab ? TAB_ON : TAB_OFF
   $('file-list').style.display = tab === 'files' ? '' : 'none'
   $('btn-new').style.display = tab === 'files' ? '' : 'none'
-  $('demo-list').style.display = tab === 'demos' ? '' : 'none'
+  $('btn-newfolder').style.display = tab === 'files' ? '' : 'none'
   $('envpanel').style.display = tab === 'env' ? 'flex' : 'none'
   $('exportpanel').style.display = tab === 'export' ? 'flex' : 'none'
   $('settings').style.display = tab === 'settings' ? 'flex' : 'none'
@@ -542,61 +463,6 @@ document.documentElement.lang = getLang() === 'en' ? 'en' : 'zh'
 document.title = t('Ratio Piano')
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.textContent.trim())
 for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.title)
-
-document.addEventListener('pointerdown', () => $('ctxmenu').classList.add('hidden'))
-$('ctx-delete').onpointerdown = async (e) => {
-  if (e.button !== 0) return
-  $('ctxmenu').classList.add('hidden')
-  if (ctxTargetId == null) return
-  const p = await getProject(ctxTargetId)
-  if (!p) return
-  if (!confirm(t('Delete "{name}"?', { name: p.name }))) return
-  await deleteProject(ctxTargetId)
-  if (ctxTargetId === currentId) {
-    currentId = null
-    const rest = await listProjects()
-    if (rest.length === 0) {
-      const id = await putProject({ name: t('Twinkle Twinkle Little Star'), code: twinkleTemplate, mtime: Date.now() })
-      currentId = id
-      setCode(twinkleTemplate)
-    } else {
-      currentId = rest[0].id
-      setCode(rest[0].code)
-    }
-  }
-  await refreshList()
-}
-$('ctx-move').onpointerdown = async (e) => {
-  if (e.button !== 0) return
-  $('ctxmenu').classList.add('hidden')
-  if (ctxTargetId == null) return
-  const p = await getProject(ctxTargetId)
-  if (!p) return
-  const names = await folderNames()
-  const msg = t('Move "{name}" to folder (type a new name to create one, leave empty for no folder):', { name: p.name }) +
-    (names.length ? '\n' + t('Existing folders: ') + names.join(', ') : '')
-  const input = prompt(msg, p.folder || '')
-  if (input == null) return
-  const to = input.trim()
-  if (to === (p.folder || '')) return
-  if (to) p.folder = to
-  else delete p.folder
-  await putProject(p)
-  await refreshList()
-}
-$('ctx-rename').onpointerdown = async (e) => {
-  if (e.button !== 0) return
-  $('ctxmenu').classList.add('hidden')
-  if (ctxTargetId == null) return
-  const p = await getProject(ctxTargetId)
-  if (!p) return
-  const name = prompt(t('New name:'), p.name)
-  if (!name || name === p.name) return
-  p.name = name
-  p.mtime = Date.now()
-  await putProject(p)
-  await refreshList()
-}
 
 const openPractice = initPractice($('practice'))
 $('btn-practice').onpointerdown = (e) => {
