@@ -58,7 +58,7 @@ function draw() {
   const yOf = (y) => H - (y - range[0]) / (range[1] - range[0]) * H
   const rowH = Math.max(6 * dpr, Math.min(16 * dpr, H / ((range[1] - range[0]) * 24)))
 
-  // 音符矩形：不写字，颜色都很淡；正在按着的深一点，还在响的余音次之。矩形后面的细条是余音
+  // 音符矩形：不写字，颜色都很淡；正在按着的深一点，还在响的余音次之。矩形后面伸出去的线是余音
   const sounding = []
   c.lineWidth = dpr
   for (const n of notes) {
@@ -70,11 +70,13 @@ function draw() {
     const xEnd = xOf(n.t0 + n.dur)
     const w = Math.max(1, xEnd - x0 - dpr)
     const yc = yOf(n.y)
-    // 余音尾巴：乐谱时值结束后、响度降到 1/4 之前的那段，画成矩形后面的一根细条
+    // 余音尾巴：乐谱时值结束后、响度降到 1/4 之前的那段，画成从矩形右边伸出去的线，粗细和颜色同边框
     if (n.t1 > n.t0 + n.dur) {
-      const th = Math.max(2 * dpr, rowH * 0.3)
-      c.fillStyle = ringing ? '#b0b0b0' : '#e0e0e0'
-      c.fillRect(xEnd - dpr, yc - th / 2, Math.max(1, xOf(n.t1) - xEnd), th)
+      c.strokeStyle = ringing ? '#8a8a8a' : '#d4d4d4'
+      c.beginPath()
+      c.moveTo(xEnd - dpr, Math.round(yc) + 0.5 * dpr)
+      c.lineTo(xOf(n.t1), Math.round(yc) + 0.5 * dpr)
+      c.stroke()
     }
     c.fillStyle = held ? '#c4c4c4' : ringing ? '#e5e5e5' : '#f5f5f5'
     c.strokeStyle = held ? '#8a8a8a' : '#d4d4d4'
