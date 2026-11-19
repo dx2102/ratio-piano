@@ -71,6 +71,7 @@
         <div id="wavebox" class="flex-1 min-w-0 self-stretch cursor-pointer bg-white touch-none">
           <canvas id="wave" class="w-full h-full block"></canvas>
         </div>
+        <button id="btn-vis" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="Visualization">📺</button>
         <button id="btn-render" data-i18n class="px-1 text-gray-500 underline hover:text-black" title="Ctrl+Enter">↻ Render</button>
         <span id="status" class="w-16 shrink-0 text-gray-500 text-sm whitespace-nowrap"></span>
       </div>
@@ -84,6 +85,7 @@
     <div id="ctx-rename" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer">Rename</div>
     <div id="ctx-delete" data-i18n class="px-4 py-1 hover:bg-gray-100 cursor-pointer text-red-600">Delete</div>
   </div>
+  <div id="vis" class="fixed inset-0 z-40 bg-white"></div>
   <div id="practice" class="fixed inset-0 z-40 bg-white flex-col"></div>
   <script type="module" src="/src/main.js"></script>
 </body>

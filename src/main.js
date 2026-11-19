@@ -16,6 +16,7 @@ import { listProjects, getProject, putProject, deleteProject } from './db.js'
 import twinkleTemplate from './scores/twinkle_template.js?raw'
 import { DEMOS } from './demos.js'
 import { initPractice } from './practice.js'
+import { initVis } from './vis.js'
 import { encodeMidi, encodeWav, encodeMp3 } from './export.js'
 import { initWave, setWaveAudio, setWaveNotes, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
@@ -307,11 +308,13 @@ document.addEventListener('keydown', (e) => {
   }
 })
 
-$('btn-play').onpointerdown = (e) => {
-  if (e.button !== 0) return
+function togglePlay() {
   if (player.isPlaying()) player.pause()
   else player.play()
   syncPlayBtn()
+}
+$('btn-play').onpointerdown = (e) => {
+  if (e.button === 0) togglePlay()
 }
 player.setOnEnd(() => {
   if (settings.loop && player.hasAudio()) player.play()
@@ -520,6 +523,13 @@ $('btn-practice').onpointerdown = (e) => {
     syncPlayBtn()
   }
   openPractice()
+}
+
+const openVis = initVis($('vis'), { getRender: () => lastRender, player, onToggle: togglePlay })
+$('btn-vis').onpointerdown = async (e) => {
+  if (e.button !== 0) return
+  if (dirty || !lastRender) await doRender()
+  openVis()
 }
 
 initWave($('wave'), $('wavebox'))
