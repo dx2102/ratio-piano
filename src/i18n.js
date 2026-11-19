@@ -91,7 +91,7 @@ const ZH = {
   'Simplest': '最简单',
   'Submit': '提交',
   'Yours': '你的',
-  'Total complexity of the ratios between these notes and the notes sounding with them (log2 of p × q, smaller is simpler):': '这些音和同时在响的音之间的比例，复杂度合计（log2(p × q)，越小越简单）：',
+  'Total complexity of the ratios between these notes and the notes sounding with them (log2 of p × q, smaller is simpler). You can keep changing your ratios:': '这些音和同时在响的音之间的比例，复杂度合计（log2(p × q)，越小越简单）。你的比例可以接着改：',
   'The simplest is not always the best sounding; the transcription is there for comparison.': '最简单的不一定最好听，转写放在旁边作参照。',
   'All examples': '所有示例',
   'All my scores': '我的所有乐谱',

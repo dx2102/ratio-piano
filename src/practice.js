@@ -46,7 +46,7 @@ let myScores = [] // 我的乐谱 [{ id, name, code }]，每次打开练习页�
 const pieceCache = new Map() // 乐谱代码 → loadPiece 的结果
 const score = Object.fromEntries(TYPES.map((k) => [k, [0, 0]]))
 let labelInputs = [] // 标注题输入框里的文字
-let labelResult = null // 标注题提交后的结果
+let labelResult = null // 标注题是否已经提交（提交后揭晓转写和最简单的写法，输入框仍可改）
 
 let ctx = null
 let playing = null // { src, g, t0, dur }
@@ -285,12 +285,14 @@ function drawCommon(box) {
 function drawLabel(box) {
   box.append(el('p', 'mb-1', t('Give a ratio to each marked note. Rounded to 12-tone equal temperament it must stay the same note, so the piece does not change; try to make the ratios with the notes around it as simple as you can.')))
   box.append(el('p', 'mb-3 text-sm text-gray-500', t('Every note of that pitch in the excerpt gets your ratio (octaves are kept). Ratios are relative to the tonic, for example 10/9.')))
-  const errs = q.slots.map(() => el('span', 'text-sm text-red-600'))
+  const errs = q.slots.map(() => el('span', 'text-sm text-red-600 whitespace-nowrap'))
   const parsed = () => q.slots.map((s, i) => {
     const r = parseRatio(labelInputs[i] ?? '')
     if (r != null && semitoneOf(r) === s.semitone) return r
     return null
   })
+  // 提交只是揭晓转写和最简单的写法；之后还能接着改，“你的”那一行跟着更新
+  const yours = { score: el('span', 'text-right'), ratios: el('span', '') }
   const refresh = () => {
     q.slots.forEach((s, i) => {
       const txt = labelInputs[i] ?? ''
@@ -298,22 +300,27 @@ function drawLabel(box) {
       errs[i].textContent = !txt ? '' : r == null ? t('Write a ratio like 10/9')
         : semitoneOf(r) !== s.semitone ? t('This is a different note in 12-tone equal temperament') : ''
     })
-    const ready = parsed().every((c) => c != null)
+    const choice = parsed()
+    const ready = choice.every((c) => c != null)
     mine.disabled = !ready
     if (submit) submit.disabled = !ready
+    yours.score.textContent = ready ? labelScore(q, choice).toFixed(1) : '—'
+    yours.ratios.textContent = ready ? choice.map(fmtRatio).join('  ') : ''
   }
+  // 几行输入用表格对齐：说明文字一列（不折行），输入框一列，提示一列
+  const grid = el('div', 'grid items-center gap-x-3 gap-y-2 mb-2')
+  grid.style.gridTemplateColumns = 'max-content max-content 1fr'
   q.slots.forEach((s, i) => {
-    const row = el('div', 'flex flex-wrap items-center gap-2 mb-2')
-    row.append(el('span', 'w-60', t('Note {i}: {k} semitones above the tonic', { i: i + 1, k: s.semitone })))
     const input = el('input', 'w-24 px-2 py-1 border border-gray-400 rounded font-mono')
     input.value = labelInputs[i] ?? ''
     input.placeholder = '?/?'
-    input.disabled = labelResult != null
     input.oninput = () => { labelInputs[i] = input.value; refresh() }
-    row.append(input, errs[i])
-    if (labelResult) row.append(el('span', 'text-sm text-gray-600', t('transcription: {w}', { w: list(s.written) })))
-    box.append(row)
+    const note = el('div', 'flex flex-wrap gap-x-3')
+    note.append(errs[i])
+    if (labelResult) note.append(el('span', 'text-sm text-gray-600 whitespace-nowrap', t('transcription: {w}', { w: list(s.written) })))
+    grid.append(el('span', 'whitespace-nowrap', t('Note {i}: {k} semitones above the tonic', { i: i + 1, k: s.semitone })), input, note)
   })
+  box.append(grid)
   const row = el('div', 'flex flex-wrap gap-2 my-3')
   const playVersion = async (choice) => {
     const a = (await renderScore(labelVars(q, choice), q.clip)).audio
@@ -327,24 +334,24 @@ function drawLabel(box) {
     row.append(button('▶ ' + t('Simplest'), () => playVersion(q.best.choice)))
   } else {
     submit = button(t('Submit'), () => {
-      const choice = parsed()
-      labelResult = { mine: labelScore(q, choice), choice }
+      labelResult = true
       draw()
     })
     row.append(submit)
   }
   box.append(row)
+  if (labelResult) {
+    box.append(el('p', 'text-sm mb-1', t('Total complexity of the ratios between these notes and the notes sounding with them (log2 of p × q, smaller is simpler). You can keep changing your ratios:')))
+    const table = el('div', 'grid gap-x-4 text-sm font-mono mb-1')
+    table.style.gridTemplateColumns = 'auto auto 1fr'
+    table.append(el('span', '', t('Yours')), yours.score, yours.ratios)
+    const line = (name, v, ratios) => table.append(el('span', '', name), el('span', 'text-right', v.toFixed(1)), el('span', '', ratios))
+    line(t('Transcription'), q.originalScore, q.slots.map((s) => list(s.written)).join(t('; ')))
+    line(t('Simplest'), q.best.score, q.best.choice.map(fmtRatio).join('  '))
+    box.append(table)
+    box.append(el('p', 'text-sm text-gray-500 mt-1', t('The simplest is not always the best sounding; the transcription is there for comparison.')))
+  }
   refresh()
-  if (!labelResult) return
-  box.append(el('p', 'text-sm mb-1', t('Total complexity of the ratios between these notes and the notes sounding with them (log2 of p × q, smaller is simpler):')))
-  const table = el('div', 'grid gap-x-4 text-sm font-mono mb-1')
-  table.style.gridTemplateColumns = 'auto auto 1fr'
-  const line = (name, v, ratios) => table.append(el('span', '', name), el('span', 'text-right', v.toFixed(1)), el('span', '', ratios))
-  line(t('Yours'), labelResult.mine, labelResult.choice.map(fmtRatio).join('  '))
-  line(t('Transcription'), q.originalScore, q.slots.map((s) => list(s.written)).join(t('; ')))
-  line(t('Simplest'), q.best.score, q.best.choice.map(fmtRatio).join('  '))
-  box.append(table)
-  box.append(el('p', 'text-sm text-gray-500 mt-1', t('The simplest is not always the best sounding; the transcription is there for comparison.')))
 }
 
 // 进度条：灰底、黑色播放头，红线标出题目关心的音，灰线标出两版都一样的音（共同音题），聚焦时放的是和弦，不画
