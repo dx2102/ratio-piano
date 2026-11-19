@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { renderScore, planScore, forceTuning, runUserCode } from '../src/engine.js'
 import {
-  toFraction, fmtRatio, wolfBetween, loadPiece, level2Targets, makeLevel1, makeLevel2,
+  toFraction, fmtRatio, wolfBetween, loadPiece, level2Targets, makeLevel1, makeLevel2, heldTogether,
 } from '../src/quiz.js'
 
 assert.deepEqual(toFraction(40 / 27), [40, 27])
@@ -36,6 +36,16 @@ console.log('狼音程判断：通过')
   assert.equal(v.song[0].length, 5)
 }
 console.log('律制切换：通过')
+
+// 音符开头取整到采样点会早一点点：前一个音刚好结束时不能算同按（修过的 bug，塞尔达开头 3/2 和 10/9）
+{
+  const pc = loadPiece({ id: 't', code: 'let beat_duration = 0.3\nlet song = [[[4], 5/4, [2], 3/2, [4], 10/9], [[12], 1/2]]' })
+  const [a, b, c, bass] = pc.notes
+  assert.equal(heldTogether(b, c), false)
+  assert.equal(heldTogether(a, b), false)
+  assert.equal(heldTogether(bass, c), true)
+}
+console.log('同按判断：通过')
 
 // 固定种子的随机数，出题结果可复现
 let seed = 1
