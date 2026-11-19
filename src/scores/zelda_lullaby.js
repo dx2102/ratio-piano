@@ -2,6 +2,7 @@
 
 let base_freq = 220 * 2**(10/12)
 let beat_duration = 0.3
+let beats_per_bar = 6 // 每小节几拍，练习页按小节截片段用
 
 // let edo = 31
 

@@ -2,6 +2,7 @@
 
 let base_freq = 220 * 2**(0/12)
 let beat_duration = 0.4
+let beats_per_bar = 8 // 每小节几拍，练习页按小节截片段用
 
 let attack_beats = 0.05
 let decay_beats = 12

@@ -1,10 +1,11 @@
 // 练习页出题逻辑的自测：node scripts/test_quiz.mjs
-// 检查狼音程判断（含提案里 D 小三和弦的例子），再从每首示例各出几道题，打印出来看看是否合理
+// 检查狼音程和复杂度判断（含提案里 D 小三和弦的例子），再用示例出各种题型，打印出来看看是否合理
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { renderScore, planScore, forceTuning, runUserCode } from '../src/engine.js'
 import {
-  toFraction, fmtRatio, octaveReduce, wolfBetween, tooComplex, loadPiece, level2Targets, makeLevel1, makeLevel2, heldTogether,
+  toFraction, fmtRatio, octaveReduce, wolfBetween, tooComplex, loadPiece, heldTogether, barWindows,
+  makeEdo, makeIdentify, makeCommonTone, makeLabel, labelScore, parseRatio, semitoneOf,
 } from '../src/quiz.js'
 
 assert.deepEqual(toFraction(40 / 27), [40, 27])
@@ -68,24 +69,60 @@ const pieces = readdirSync(dir)
   .filter((f) => f.endsWith('.js') && f !== 'twinkle_template.js')
   .map((f) => loadPiece({ id: f.slice(0, -3), name: f.slice(0, -3), code: readFileSync(new URL(f, dir), 'utf8') }))
 
-for (const pc of pieces) {
-  const ts = level2Targets(pc)
-  console.log(`${pc.demo.id}: ${pc.notes.length} 个音，${pc.end.toFixed(1)} 秒，第二级可出题的音 ${ts.length} 个`)
+// 按小节切片段：小星星每小节 4 拍、每拍 0.5 秒，2 小节就是 4 秒，从 0 开始一小节一小节往后挪
+{
+  const tw = pieces.find((pc) => pc.demo.id === 'twinkle')
+  const ws = barWindows(tw, 2)
+  assert.deepEqual(ws[0], [0, 4])
+  assert.deepEqual(ws[1], [2, 6])
+  for (const pc of pieces) console.log(`${pc.demo.id}：${pc.notes.length} 个音，${pc.end.toFixed(1)} 秒，2 小节的片段 ${barWindows(pc, 2).length} 个`)
+}
+console.log('按小节切片段：通过')
+
+const show = (q) => `${q.piece.demo.id} ${q.clip.map((x) => x.toFixed(1)).join('～')} 秒`
+
+// 纯律 vs N 平均律
+for (const edos of [[12], [19, 31]]) {
+  const q = makeEdo(pieces, 2, edos, rnd)
+  assert.ok(edos.includes(q.edo) && q.options[q.answer].edo == null)
+  console.log(`纯律 vs ${q.edo} 平均律：${show(q)}，纯律是 ${'AB'[q.answer]}`)
 }
 
-const q1 = makeLevel1(pieces, rnd)
-const a1 = await renderScore(q1.options[0], q1.clip)
-console.log(`第一级：${q1.piece.demo.id} ${q1.clip.map((x) => x.toFixed(2)).join('～')} 秒，纯律是 ${'AB'[q1.answer]}，片段 ${a1.seconds.toFixed(2)} 秒 ${a1.noteCount} 个音`)
+// 辨认题：谜题版就是某一个候选；片段里这一组的音都换了
+for (const type of ['second', 'tritone', 'seventh']) {
+  const q = makeIdentify(pieces, 2, type, rnd)
+  if (!q) { console.log(`辨认题 ${type}：示例里出不了`); continue }
+  assert.ok(q.answer >= 0 && q.answer < q.options.length)
+  console.log(`辨认题 ${type}：${show(q)}，转写写的是 ${q.written}，谜题版是 ${q.options[q.answer].long}，候选 ${q.options.map((o) => o.label).join(' / ')}`)
+}
 
-for (let i = 0; i < 6; i++) {
-  const q = makeLevel2(pieces, rnd)
-  const tg = q.target
-  console.log(`第二级：${q.piece.demo.id} 第 ${tg.part + 1} 声部第 ${tg.item + 1} 项，原文 ${fmtRatio(tg.ratio)}，片段 ${q.clip.map((x) => x.toFixed(2)).join('～')} 秒，目标音在 ${q.targetAt.toFixed(2)} 秒`)
-  for (const o of q.options) {
-    const ws = o.issues.map((x) => `${x.held ? '同按' : '余音'} ${fmtRatio(x.with)} 成 ${fmtRatio(x.interval)}（n×d = ${x.nd}${x.wolf ? '，狼' : ''}）`)
-    console.log(`    ${o.label}${o.original ? '（转写原文）' : ''}：${ws.length ? '太复杂 ' + ws.join('；') : '没有太复杂的比例'}`)
+// 共同音：两版里只有一版挪了
+{
+  const q = makeCommonTone(pieces, 2, rnd)
+  assert.ok(q && q.options.length === 2)
+  console.log(`共同音：${show(q)}，音 ${q.note}（转写 ${q.written}），挪 ${fmtRatio(q.comma)}，没挪的是 ${'AB'[q.answer]}`)
+}
+
+// 标注题：最简单的不会比转写复杂；填进去的比例取整到 12 平均律要和原来是同一个半音
+{
+  const q = makeLabel(pieces, 2, rnd)
+  assert.ok(q.best.score <= q.originalScore + 1e-9)
+  for (const [i, s] of q.slots.entries()) {
+    assert.equal(semitoneOf(q.best.choice[i]), s.semitone)
+    console.log(`  标注音 ${i + 1}：转写 ${s.written}，候选 ${s.candidates.map(fmtRatio).join(' ')}`)
   }
+  console.log(`标注题：${show(q)}，转写复杂度 ${q.originalScore.toFixed(1)}，最简单 ${q.best.score.toFixed(1)}（${q.best.choice.map(fmtRatio).join('、')}）`)
+  assert.equal(fmtRatio(parseRatio('10/9')), '10/9')
+  assert.equal(fmtRatio(parseRatio('20/9')), '10/9')
+  assert.equal(parseRatio('abc'), null)
 }
-const a2 = await renderScore(makeLevel2(pieces, rnd).options[0].vars, q1.clip)
-assert.ok(a2.audio.every(Number.isFinite))
+
+// 渲染一道辨认题的片段和聚焦和弦
+{
+  const q = makeIdentify(pieces, 2, 'second', rnd)
+  const a = await renderScore(q.options[0].vars, q.clip)
+  const f = await renderScore(q.options[0].focus)
+  assert.ok(a.audio.every(Number.isFinite) && f.audio.every(Number.isFinite))
+  console.log(`渲染：片段 ${a.seconds.toFixed(1)} 秒，聚焦和弦 ${f.seconds.toFixed(1)} 秒 ${f.noteCount} 个音`)
+}
 console.log('渲染：通过')

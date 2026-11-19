@@ -1,25 +1,52 @@
-// 练习页：盖在编辑器上面的一层全屏界面。出题和判分在 quiz.js，这里只管界面和放音
+// 练习页：盖在编辑器上面的一层全屏界面。出题和判分在 quiz.js，这里只管界面、设置和放音。
+// 设置（题型、从哪里抽、几小节、平均律的 N、聚焦）存在 localStorage，下次打开还在
 import { renderScore, SR } from './engine.js'
 import { DEMOS } from './demos.js'
-import { loadPiece, makeLevel1, makeLevel2, fmtRatio, COMPLEX_LIMIT } from './quiz.js'
+import { listProjects } from './db.js'
+import {
+  loadPiece, makeEdo, makeIdentify, makeCommonTone, makeLabel, labelScore, labelVars, parseRatio, semitoneOf,
+  fmtRatio, COMPLEX_LIMIT,
+} from './quiz.js'
 import { t } from './i18n.js'
 
 const BTN = 'px-3 py-1 shrink-0 whitespace-nowrap border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30'
 const FADE = 0.01
+const SETTINGS_KEY = 'ratio-music-practice'
+
+const TYPES = ['edo', 'second', 'tritone', 'seventh', 'common', 'label']
+const ID_TYPES = ['second', 'tritone', 'seventh']
+const TYPE_NAMES = {
+  edo: 'Just or equal temperament',
+  second: '9/8 or 10/9',
+  tritone: 'Tritone: 7/5, 45/32 or 25/18',
+  seventh: 'Seventh of the dominant seventh',
+  common: 'Did the common tone move?',
+  label: 'Label the ratios',
+}
+
+const settings = Object.assign(
+  { type: 'edo', source: 'demos', bars: 2, edos: '12', focus: false },
+  JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'),
+)
+const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
 
 let root = null
-let pieces = null
-let level = 1
-let q = null
-let audios = []
+let q = null // 当前题目
+let audios = [] // 和 q.options 对应的片段音频；标注题只有一个，是转写原版
+let focusAudios = [] // 辨认题的聚焦和弦
 let gain = 1
 let chosen = null
 let busy = false
-let again = false // 渲染途中切换了级别，渲染完要按新级别重新出题
-const score = { 1: [0, 0], 2: [0, 0] }
+let again = false // 渲染途中改了设置，渲染完要按新设置重新出题
+let message = ''
+let myScores = [] // 我的乐谱 [{ id, name, code }]，每次打开练习页时刷新
+const pieceCache = new Map() // 乐谱代码 → loadPiece 的结果
+const score = Object.fromEntries(TYPES.map((k) => [k, [0, 0]]))
+let labelInputs = [] // 标注题输入框里的文字
+let labelResult = null // 标注题提交后的结果
 
 let ctx = null
-let playing = null // { src, g, i, t0, dur }
+let playing = null // { src, g, t0, dur }
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag)
@@ -34,6 +61,8 @@ const button = (text, fn, cls = BTN) => {
 }
 const fmtSec = (s) => s.toFixed(1) + 's'
 
+// ---------- 放音 ----------
+
 function stop() {
   if (!playing) return
   const { src, g } = playing
@@ -45,15 +74,15 @@ function stop() {
   playing = null
 }
 
-// 同一道题的几个版本用同一个音量系数，免得响度差别泄露答案
-function play(i) {
+// k 是音量系数：同一道题的几个版本用同一个系数，免得响度差别泄露答案
+function playAudio(a, k = gain) {
   stop()
+  if (!a) return
   if (!ctx) ctx = new AudioContext()
   if (ctx.state === 'suspended') ctx.resume()
-  const a = audios[i]
   const buf = new AudioBuffer({ length: a.length, sampleRate: SR, numberOfChannels: 1 })
   const ch = buf.getChannelData(0)
-  for (let k = 0; k < a.length; k++) ch[k] = a[k] * gain
+  for (let i = 0; i < a.length; i++) ch[i] = a[i] * k
   const src = ctx.createBufferSource()
   src.buffer = buf
   const g = ctx.createGain()
@@ -62,70 +91,114 @@ function play(i) {
   g.gain.setValueAtTime(0, now)
   g.gain.linearRampToValueAtTime(1, now + FADE)
   src.start(now)
-  const me = { src, g, i, t0: now, dur: buf.duration }
+  const me = { src, g, t0: now, dur: buf.duration }
   src.onended = () => { if (playing === me) playing = null }
   playing = me
 }
 
+const peakGain = (list) => {
+  let peak = 0
+  for (const a of list) for (let i = 0; i < a.length; i++) peak = Math.max(peak, Math.abs(a[i]))
+  return peak > 0 ? 0.9 / peak : 0
+}
+
+// 辨认题：i 为 -1 是谜题版，0… 是各个候选；打开聚焦时放的是拉长的和弦
+function playOption(i) {
+  const list = settings.focus && focusAudios.length ? focusAudios : audios
+  playAudio(i < 0 ? list[q.answer] : list[i])
+}
+
+// ---------- 抽题的来源 ----------
+
+function piecesFor(source) {
+  let list
+  if (source === 'demos') list = DEMOS
+  else if (source === 'mine') list = myScores
+  else list = [...DEMOS, ...myScores].filter((d) => 'one:' + d.id === source)
+  const out = []
+  for (const d of list) {
+    if (!pieceCache.has(d.code)) {
+      try {
+        pieceCache.set(d.code, loadPiece(d))
+      } catch {
+        pieceCache.set(d.code, null) // 跑不起来的乐谱（比如写到一半的）跳过
+      }
+    }
+    const pc = pieceCache.get(d.code)
+    if (pc && pc.notes.length) out.push({ ...pc, demo: d })
+  }
+  return out
+}
+
+// ---------- 出题 ----------
+
+function makeQuestion(pieces) {
+  const bars = Math.max(1, Math.round(settings.bars) || 2)
+  const type = settings.type
+  if (type === 'edo') {
+    const edos = String(settings.edos).split(/[\s,，]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0)
+    return makeEdo(pieces, bars, edos.length ? edos : [12])
+  }
+  if (type === 'common') return makeCommonTone(pieces, bars)
+  if (type === 'label') return makeLabel(pieces, bars)
+  return makeIdentify(pieces, bars, type)
+}
+
 async function next() {
-  if (busy) return
+  if (busy) {
+    again = true
+    return
+  }
   busy = true
   stop()
   chosen = null
   q = null
-  draw(t('Rendering…'))
+  labelInputs = []
+  labelResult = null
+  message = t('Rendering…')
+  draw()
   try {
-    if (!pieces) pieces = DEMOS.map(loadPiece)
-    // 全部渲染完才换上新题，免得渲染途中按数字键放出半截
-    const nq = level === 1 ? makeLevel1(pieces) : makeLevel2(pieces)
-    if (!nq) throw new Error(t('No question can be made from the demo scores.'))
+    const pieces = piecesFor(settings.source)
+    if (!pieces.length) throw new Error(t('No score in this source can be played.'))
+    const type = settings.type
+    const nq = makeQuestion(pieces)
+    if (!nq) throw new Error(t('No question of this type can be made from this source. Try another source or more bars.'))
     const out = []
-    for (const o of nq.options) out.push((await renderScore(level === 1 ? o : o.vars, nq.clip)).audio)
-    let peak = 0
-    for (const a of out) for (let k = 0; k < a.length; k++) peak = Math.max(peak, Math.abs(a[k]))
-    if (nq.level !== level) return // 渲染途中切换了级别，这道题作废，finally 里会重新出题
-    gain = peak > 0 ? 0.9 / peak : 0
+    const focus = []
+    if (type !== 'label') {
+      for (const o of nq.options) out.push((await renderScore(o.vars ?? o, nq.clip)).audio)
+      if (nq.options[0].focus) for (const o of nq.options) focus.push((await renderScore(o.focus)).audio)
+    } else {
+      out.push((await renderScore(nq.piece.vars, nq.clip)).audio)
+    }
+    if (again || settings.type !== type) return // 渲染途中改了设置，这道题作废，finally 里重新出题
+    gain = peakGain([...out, ...focus])
     audios = out
+    focusAudios = focus
     q = nq
-    draw()
+    message = ''
   } catch (e) {
-    q = null
-    draw(String(e.message || e))
+    message = String(e.message || e)
   } finally {
     busy = false
     if (again) {
       again = false
       next()
-    }
+    } else draw()
   }
-}
-
-// 第二级判对错：看候选和附近的音有没有太复杂的比例（quiz.js 的 tooComplex，狼音程是其中一种）。
-// 目标音有同时按着的音时只看和它们的比例，和余音的只作参考；没有同按的音（一个声部的分解和弦）时看余音。
-// 几个候选在这点上没区别时不计分
-function graded(o) {
-  return q.byHeld ? o.issues.filter((c) => c.held) : o.issues
-}
-function level2Gradable() {
-  const clean = q.options.map((o) => graded(o).length === 0)
-  return clean.some((c) => c) && clean.some((c) => !c)
 }
 
 function answer(i) {
-  if (chosen != null) return
+  if (chosen != null || !q) return
   chosen = i
-  const s = score[level]
-  if (level === 1) {
-    s[1]++
-    if (i === q.answer) s[0]++
-  } else if (level2Gradable()) {
-    s[1]++
-    if (graded(q.options[i]).length === 0) s[0]++
-  }
+  const s = score[settings.type]
+  s[1]++
+  if (i === q.answer) s[0]++
   draw()
 }
 
-// “和 5/3 成 40/27（比 3/2 窄 21.5 音分）”：括号只在它离某个纯音程很近（狼音程）时出现
+// ---------- 画界面 ----------
+
 function issueText(c) {
   let s = t('with {a}: {iv}', { a: fmtRatio(c.with), iv: fmtRatio(c.interval) })
   if (c.wolf) {
@@ -136,74 +209,147 @@ function issueText(c) {
   return s
 }
 
-function drawLevel1(box) {
-  box.append(el('p', 'mb-3', t('The same excerpt is played twice: once in just intonation, once rounded to 12-TET. Which one is just intonation?')))
-  const row = el('div', 'flex gap-2 mb-3')
-  row.append(button(t('▶ A'), () => play(0)), button(t('▶ B'), () => play(1)))
-  box.append(row)
-  const row2 = el('div', 'flex gap-2 mb-3')
-  for (const i of [0, 1]) {
-    const b = button(t('{x} is just intonation', { x: 'AB'[i] }), () => answer(i))
+function verdict(box, ok, text) {
+  box.append(el('p', 'mb-2 font-bold ' + (ok ? 'text-green-700' : 'text-red-600'), (ok ? '✓ ' : '✗ ') + text))
+}
+
+function answerRow(box, labels) {
+  const row = el('div', 'flex flex-wrap gap-2 mb-3')
+  labels.forEach((lab, i) => {
+    const b = button(lab, () => answer(i))
     b.disabled = chosen != null
-    row2.append(b)
-  }
-  box.append(row2)
-  if (chosen != null) {
-    const ok = chosen === q.answer
-    box.append(el('p', ok ? 'text-green-700 font-bold' : 'text-red-600 font-bold',
-      (ok ? '✓ ' : '✗ ') + t('Just intonation was {x}.', { x: 'AB'[q.answer] })))
-  }
+    row.append(b)
+  })
+  box.append(row)
 }
 
-function drawLevel2(box) {
-  const tg = q.target
-  box.append(el('p', 'mb-1', t('Listen to the note in part {p} at {s} (red mark below). Which ratio belongs there?', {
-    p: tg.part + 1, s: fmtSec(q.targetAt),
+function abRow(box) {
+  const row = el('div', 'flex gap-2 mb-3')
+  row.append(button('▶ A', () => playAudio(audios[0])), button('▶ B', () => playAudio(audios[1])))
+  box.append(row)
+}
+
+function drawEdo(box) {
+  box.append(el('p', 'mb-3', t('The same excerpt is played in just intonation and in {n}-tone equal temperament. Which one is just intonation?', { n: q.edo })))
+  abRow(box)
+  answerRow(box, ['A', 'B'].map((x) => t('{x} is just intonation', { x })))
+  if (chosen != null) verdict(box, chosen === q.answer, t('Just intonation was {x}.', { x: 'AB'[q.answer] }))
+}
+
+function drawIdentify(box) {
+  box.append(el('p', 'mb-1', t('Every {g} in the excerpt (red marks) was written the same way. Listen to the mystery version, compare it with the candidates, and say which one it uses.', {
+    g: q.options.map((o) => o.label).join(' / '),
   })))
-  box.append(el('p', 'mb-3 text-sm text-gray-500', t('Ratios are relative to the tonic and moved into one octave. Every candidate is played in the same excerpt; only that one note changes.')))
-  box.append(el('p', 'mb-3 text-sm text-gray-500', t('After you choose, each candidate shows the ratios it forms with nearby notes that are too complex: written as p/q in lowest terms, p × q is over {k}. Wolf intervals such as 40/27 are one kind of these.', { k: COMPLEX_LIMIT })))
-  const graded = level2Gradable()
-  for (let i = 0; i < q.options.length; i++) {
-    const o = q.options[i]
-    const row = el('div', 'flex items-start gap-2 mb-2')
-    row.append(button('▶ ' + o.label, () => play(i), BTN + ' w-24 shrink-0 font-mono'))
-    const pickBtn = button(t('Choose'), () => answer(i))
-    pickBtn.disabled = chosen != null
-    row.append(pickBtn)
-    if (chosen != null) {
-      const info = el('div', 'text-sm leading-6')
-      const bad = graded(o)
-      const ring = q.byHeld ? o.issues.filter((c) => !c.held) : []
-      const badText = q.byHeld ? t('Too complex with a note held at the same time: ') : t('Too complex with a note still ringing: ')
-      const goodText = q.byHeld ? t('No complex ratio with the notes held at the same time') : t('No complex ratio with the notes still ringing')
-      info.append(el('div', bad.length ? 'text-red-600' : 'text-green-700',
-        bad.length ? '✗ ' + badText + bad.map(issueText).join('; ') : '✓ ' + goodText))
-      if (ring.length) {
-        info.append(el('div', 'text-gray-500', t('With notes still ringing (reference only): ') + ring.map(issueText).join('; ')))
-      }
-      const tags = []
-      if (i === chosen) tags.push(t('your choice'))
-      if (o.original) tags.push(t('chosen in my transcription'))
-      if (tags.length) info.append(el('div', 'font-bold', '← ' + tags.join(', ')))
-      row.append(info)
-    }
-    box.append(row)
+  if (q.type === 'seventh') box.append(el('p', 'mb-1 text-sm text-gray-500', t('These are the F of a G dominant seventh chord. Relative to G, 4/3, 27/20 and 21/16 are the sevenths 16/9, 9/5 and 7/4.')))
+  box.append(el('p', 'mb-3 text-sm text-gray-500', t('Ratios are relative to the tonic. Key 0 plays the mystery version, keys 1 to {n} play the candidates.', { n: q.options.length })))
+  const row = el('div', 'flex flex-wrap gap-2 mb-3')
+  row.append(button('▶ ' + t('Mystery'), () => playOption(-1), BTN + ' font-bold'))
+  q.options.forEach((o, i) => row.append(button('▶ ' + o.label, () => playOption(i), BTN + ' font-mono')))
+  box.append(row)
+  answerRow(box, q.options.map((o) => t('It is {x}', { x: o.label })))
+  if (chosen == null) return
+  verdict(box, chosen === q.answer, t('The mystery version used {x}.', { x: q.options[q.answer].long }))
+  box.append(el('p', 'mb-2 text-sm', t('In the transcription: {w}', { w: q.written })))
+  for (const o of q.options) {
+    const d = el('div', 'text-sm mb-1')
+    d.append(el('span', 'font-mono font-bold mr-2', o.label))
+    d.append(o.issues.length
+      ? el('span', 'text-red-600', t('too complex: ') + o.issues.map(issueText).join('; '))
+      : el('span', 'text-green-700', t('no complex ratio with the notes around it')))
+    box.append(d)
   }
-  if (chosen != null && !graded) {
-    box.append(el('p', 'text-sm text-gray-500', t('The candidates do not differ in complex ratios, so this question is not scored.')))
-  }
+  box.append(el('p', 'text-sm text-gray-500 mt-1', t('“Too complex” means p × q over {k} for the actual ratio p/q.', { k: COMPLEX_LIMIT })))
 }
 
-// 进度条：灰底、黑色播放头；第二级在目标音的位置画一条红线
-let bar = null
+function drawCommon(box) {
+  box.append(el('p', 'mb-1', t('The note {n} appears several times in this excerpt (red marks). In one version it always stays the same; in the other it moves by a syntonic comma (81/80) halfway through. Which version keeps it fixed?', { n: q.note })))
+  box.append(el('p', 'mb-3 text-sm text-gray-500', t('Ratios are relative to the tonic.')))
+  abRow(box)
+  answerRow(box, ['A', 'B'].map((x) => t('{x} stays fixed', { x })))
+  if (chosen == null) return
+  verdict(box, chosen === q.answer, t('{x} stays fixed. In the other version the note moves {dir} from {s}.', {
+    x: 'AB'[q.answer], dir: q.comma > 1 ? t('up by 81/80') : t('down by 81/80'), s: fmtSec(q.moveAt),
+  }))
+  box.append(el('p', 'text-sm', t('In the transcription: {w}', { w: q.written })))
+}
+
+// 标注题：输入框改动时只更新下面的状态，不重画整个界面，免得输入框失去焦点
+function drawLabel(box) {
+  box.append(el('p', 'mb-1', t('Give a ratio to each marked note. Rounded to 12-tone equal temperament it must stay the same note, so the piece does not change; try to make the ratios with the notes around it as simple as you can.')))
+  box.append(el('p', 'mb-3 text-sm text-gray-500', t('Every note of that pitch in the excerpt gets your ratio (octaves are kept). Ratios are relative to the tonic, for example 10/9.')))
+  const errs = q.slots.map(() => el('span', 'text-sm text-red-600'))
+  const parsed = () => q.slots.map((s, i) => {
+    const r = parseRatio(labelInputs[i] ?? '')
+    if (r != null && semitoneOf(r) === s.semitone) return r
+    return null
+  })
+  const refresh = () => {
+    q.slots.forEach((s, i) => {
+      const txt = labelInputs[i] ?? ''
+      const r = parseRatio(txt)
+      errs[i].textContent = !txt ? '' : r == null ? t('Write a ratio like 10/9')
+        : semitoneOf(r) !== s.semitone ? t('This is a different note in 12-tone equal temperament') : ''
+    })
+    const ready = parsed().every((c) => c != null)
+    mine.disabled = !ready
+    if (submit) submit.disabled = !ready
+  }
+  q.slots.forEach((s, i) => {
+    const row = el('div', 'flex flex-wrap items-center gap-2 mb-2')
+    row.append(el('span', 'w-60', t('Note {i}: {k} semitones above the tonic', { i: i + 1, k: s.semitone })))
+    const input = el('input', 'w-24 px-2 py-1 border border-gray-400 rounded font-mono')
+    input.value = labelInputs[i] ?? ''
+    input.placeholder = '?/?'
+    input.disabled = labelResult != null
+    input.oninput = () => { labelInputs[i] = input.value; refresh() }
+    row.append(input, errs[i])
+    if (labelResult) row.append(el('span', 'text-sm text-gray-600', t('transcription: {w}', { w: s.written })))
+    box.append(row)
+  })
+  const row = el('div', 'flex flex-wrap gap-2 my-3')
+  const playVersion = async (choice) => {
+    const a = (await renderScore(labelVars(q, choice), q.clip)).audio
+    playAudio(a, peakGain([a]))
+  }
+  const mine = button('▶ ' + t('My version'), () => playVersion(parsed()))
+  row.append(mine)
+  let submit = null
+  if (labelResult) {
+    row.append(button('▶ ' + t('Transcription'), () => playAudio(audios[0], peakGain(audios))))
+    row.append(button('▶ ' + t('Simplest'), () => playVersion(q.best.choice)))
+  } else {
+    submit = button(t('Submit'), () => {
+      const choice = parsed()
+      labelResult = { mine: labelScore(q, choice), choice }
+      draw()
+    })
+    row.append(submit)
+  }
+  box.append(row)
+  refresh()
+  if (!labelResult) return
+  box.append(el('p', 'text-sm mb-1', t('Total complexity of the ratios between these notes and the notes sounding with them (log2 of p × q, smaller is simpler):')))
+  const table = el('div', 'grid gap-x-4 text-sm font-mono mb-1')
+  table.style.gridTemplateColumns = 'auto auto 1fr'
+  const line = (name, v, ratios) => table.append(el('span', '', name), el('span', 'text-right', v.toFixed(1)), el('span', '', ratios))
+  line(t('Yours'), labelResult.mine, labelResult.choice.map(fmtRatio).join('  '))
+  line(t('Transcription'), q.originalScore, q.slots.map((s) => s.written).join('；'))
+  line(t('Simplest'), q.best.score, q.best.choice.map(fmtRatio).join('  '))
+  box.append(table)
+  box.append(el('p', 'text-sm text-gray-500 mt-1', t('The simplest is not always the best sounding; the transcription is there for comparison.')))
+}
+
+// 进度条：灰底、黑色播放头，红线标出题目关心的音（聚焦时放的是和弦，不画）
 let head = null
 function drawBar(box) {
   const len = audios[0] ? audios[0].length / SR : 1
-  bar = el('div', 'relative h-3 bg-gray-100 border border-gray-300 rounded mb-4')
-  if (level === 2) {
-    const m = el('div', 'absolute top-0 bottom-0 w-0.5 bg-red-600')
-    m.style.left = (q.targetAt / len * 100) + '%'
-    bar.append(m)
+  const bar = el('div', 'relative h-3 bg-gray-100 border border-gray-300 rounded mb-4')
+  if (!(settings.focus && focusAudios.length)) {
+    for (const m of q.marks || []) {
+      const d = el('div', 'absolute top-0 bottom-0 w-0.5 bg-red-600')
+      d.style.left = (m / len * 100) + '%'
+      bar.append(d)
+    }
   }
   head = el('div', 'absolute top-0 bottom-0 w-0.5 bg-black')
   head.style.display = 'none'
@@ -213,46 +359,125 @@ function drawBar(box) {
 function barLoop() {
   if (root && root.style.display !== 'none' && head) {
     if (playing) {
-      const p = Math.min(1, (ctx.currentTime - playing.t0) / playing.dur)
       head.style.display = ''
-      head.style.left = (p * 100) + '%'
+      head.style.left = (Math.min(1, (ctx.currentTime - playing.t0) / playing.dur) * 100) + '%'
     } else head.style.display = 'none'
   }
   requestAnimationFrame(barLoop)
 }
 
-function draw(msg) {
+function settingsRow() {
+  const row = el('div', 'flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 border-b border-gray-200 text-sm')
+  const field = (label, control) => {
+    const l = el('label', 'flex items-center gap-1')
+    l.append(label, control)
+    row.append(l)
+  }
+  const sel = el('select', 'border border-gray-400 rounded px-1 py-0.5 max-w-64')
+  const opt = (value, text, parent = sel) => {
+    const o = el('option', '', text)
+    o.value = value
+    o.selected = settings.source === value
+    parent.append(o)
+  }
+  opt('demos', t('All examples'))
+  opt('mine', t('All my scores'))
+  const g1 = el('optgroup')
+  g1.label = t('One example')
+  DEMOS.forEach((d) => opt('one:' + d.id, d.name, g1))
+  sel.append(g1)
+  if (myScores.length) {
+    const g2 = el('optgroup')
+    g2.label = t('One of my scores')
+    myScores.forEach((d) => opt('one:' + d.id, d.name, g2))
+    sel.append(g2)
+  }
+  sel.onchange = () => { settings.source = sel.value; saveSettings(); next() }
+  field(t('From') + ' ', sel)
+
+  const bars = el('input', 'w-12 px-1 py-0.5 border border-gray-400 rounded text-right')
+  bars.inputMode = 'numeric'
+  bars.value = settings.bars
+  bars.onchange = () => {
+    const v = Math.round(parseFloat(bars.value))
+    if (v >= 1) { settings.bars = v; saveSettings(); next() } else bars.value = settings.bars
+  }
+  field(t('Bars') + ' ', bars)
+
+  if (settings.type === 'edo') {
+    const edos = el('input', 'w-24 px-1 py-0.5 border border-gray-400 rounded font-mono')
+    edos.value = settings.edos
+    edos.placeholder = '12, 19, 31'
+    edos.onchange = () => { settings.edos = edos.value; saveSettings(); next() }
+    field(t('Equal temperaments') + ' ', edos)
+  }
+  if (ID_TYPES.includes(settings.type)) {
+    const cb = el('input')
+    cb.type = 'checkbox'
+    cb.checked = settings.focus
+    cb.onchange = () => { settings.focus = cb.checked; saveSettings(); stop(); draw() }
+    const l = el('label', 'flex items-center gap-1 cursor-pointer')
+    l.title = t('Play only the chord at the marked note, held for a few seconds')
+    l.append(cb, t('Focus: hold the chord'))
+    row.append(l)
+  }
+  return row
+}
+
+function draw() {
   root.innerHTML = ''
   const top = el('div', 'flex items-center gap-2 px-3 h-11 border-b border-gray-200 shrink-0')
   top.append(el('div', 'font-bold mr-2', t('Practice')))
-  for (const lv of [1, 2]) {
-    const b = button(t('Level {n}', { n: lv }), () => {
-      if (level === lv) return
-      level = lv
-      if (busy) again = true
-      else next()
-    },
-      BTN + (lv === level ? ' bg-black text-white' : ''))
-    top.append(b)
+  const type = el('select', 'border border-gray-400 rounded px-1 py-0.5')
+  for (const k of TYPES) {
+    const o = el('option', '', t(TYPE_NAMES[k]))
+    o.value = k
+    o.selected = settings.type === k
+    type.append(o)
   }
-  const [r, n] = score[level]
-  top.append(el('span', 'ml-3 text-gray-600 tabular-nums', t('Score {r} / {n}', { r, n })))
+  type.onchange = () => { settings.type = type.value; saveSettings(); next() }
+  top.append(type)
+  if (settings.type !== 'label') {
+    const [r, n] = score[settings.type]
+    top.append(el('span', 'ml-3 text-gray-600 tabular-nums', t('Score {r} / {n}', { r, n })))
+  }
   top.append(el('span', 'flex-1'))
   top.append(button('✕', close, 'w-8 h-8 rounded-lg hover:bg-gray-200'))
-  root.append(top)
+  root.append(top, settingsRow())
 
   const box = el('div', 'max-w-3xl w-full mx-auto px-4 py-5 overflow-y-auto')
   root.append(box)
-  if (msg || !q) {
-    box.append(el('p', 'text-gray-500', msg || ''))
+  if (message || !q) {
+    box.append(el('p', 'text-gray-500', message))
     return
   }
   box.append(el('div', 'text-sm text-gray-500 mb-2', q.piece.demo.name + ' · ' + fmtSec(q.clip[0]) + '–' + fmtSec(q.clip[1]) +
-    ' · ' + t('keys 1–{n} play, Enter next', { n: audios.length })))
+    (q.type === 'label' ? '' : ' · ' + t('Enter: next question'))))
   drawBar(box)
-  if (level === 1) drawLevel1(box)
-  else drawLevel2(box)
-  if (chosen != null) box.append(button(t('Next →'), next, BTN + ' mt-4'))
+  if (q.type === 'edo') drawEdo(box)
+  else if (q.type === 'common') drawCommon(box)
+  else if (q.type === 'label') drawLabel(box)
+  else drawIdentify(box)
+  if (chosen != null || labelResult) box.append(button(t('Next →'), next, BTN + ' mt-4'))
+}
+
+// 快捷键：数字键播放（辨认题里 0 是谜题版），Enter 答完后下一题，Esc 关闭。在输入框里打字时不管
+function onKey(e) {
+  if (root.style.display === 'none' || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') {
+    if (e.key === 'Escape') e.target.blur()
+    return
+  }
+  const n = Number(e.key)
+  if (q && e.key.length === 1 && Number.isInteger(n)) {
+    if (ID_TYPES.includes(q.type)) {
+      if (n === 0) playOption(-1)
+      else if (n <= q.options.length) playOption(n - 1)
+    } else if (q.type !== 'label' && n >= 1 && n <= audios.length) playAudio(audios[n - 1])
+  } else if (e.key === 'Enter' && (chosen != null || labelResult)) next()
+  else if (e.key === 'Escape') close()
+  else return
+  e.preventDefault()
 }
 
 function close() {
@@ -260,26 +485,15 @@ function close() {
   root.style.display = 'none'
 }
 
-// 快捷键：数字键播放第几个选项，Enter 答完后下一题，Esc 关闭
-function onKey(e) {
-  if (root.style.display === 'none' || e.ctrlKey || e.metaKey || e.altKey) return
-  const n = Number(e.key)
-  if (q && Number.isInteger(n) && n >= 1 && n <= audios.length) play(n - 1)
-  else if (e.key === 'Enter' && chosen != null) next()
-  else if (e.key === 'Escape') close()
-  else return
-  e.preventDefault()
-}
-
 export function initPractice(rootEl) {
   root = rootEl
   root.style.display = 'none'
   document.addEventListener('keydown', onKey)
   barLoop()
-  return function open() {
-    // 编辑器还有焦点的话，在练习页里按键会悄悄打进下面的乐谱
-    document.activeElement?.blur()
+  return async function open() {
+    document.activeElement?.blur() // 编辑器还有焦点的话，在练习页里按键会悄悄打进下面的乐谱
     root.style.display = 'flex'
+    myScores = (await listProjects()).map((p) => ({ id: 'p' + p.id, name: p.name, code: p.code }))
     if (!q && !busy) next()
     else draw()
   }

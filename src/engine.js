@@ -99,7 +99,7 @@ export function songLocations(code) {
 
 export function runUserCode(code) {
   parseCheck(code)
-  const names = ['song', 'base_freq', 'beat_duration', 'wavetables', 'edo',
+  const names = ['song', 'base_freq', 'beat_duration', 'beats_per_bar', 'bar_offset', 'wavetables', 'edo',
     'attack_beats', 'decay_beats', 'decay_per_second', 'release_beats', 'accent', 'final_fade_notes']
   const tail = '\n;return {' +
     names.map((n) => n + ': typeof ' + n + ' == "undefined" ? undefined : ' + n).join(',') + '}'
