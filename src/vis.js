@@ -1,5 +1,5 @@
-// 可视化：全屏卷帘，不显示代码。纵轴是音高（对数），每个音一条横条，写着它在乐谱里的比例；
-// 播放头上，同时在响的相邻两个音之间标出它们的音程比例
+// 可视化：盖住代码编辑器的卷帘，顶栏的播放键和进度条照常能用。纵轴是音高（对数），每个音一条横条，
+// 写着它在乐谱里的比例；播放头上，同时在响的相邻两个音之间标出它们的音程比例。在卷帘上点击或拖动可以定位
 import { fmtRatio, octaveReduce, withAudibleSpan, wolfBetween } from './quiz.js'
 import { t } from './i18n.js'
 
@@ -11,9 +11,11 @@ let canvas = null
 let opts = null
 let notes = []
 let range = [0, 1]
+let shown = null // 当前画的是哪次渲染的结果，渲染结果换了就重新准备
 
 // 和练习页一样：响度还剩开头的 1/4 以上都算在响，分解和弦里前面的音也能连上音程
 function prepare(render) {
+  shown = render
   notes = withAudibleSpan(render.notes, render.env.decayPerSec).map((n) => ({ ...n, y: Math.log2(n.freq) }))
   const ys = notes.map((n) => n.y)
   range = [Math.min(...ys) - 0.15, Math.max(...ys) + 0.15]
@@ -88,12 +90,21 @@ function draw() {
 
 function loop() {
   if (root.style.display === 'none') return
+  const r = opts.getRender()
+  if (r && r !== shown && r.notes.length) prepare(r)
   draw()
   requestAnimationFrame(loop)
 }
 
 function close() {
   root.style.display = 'none'
+}
+
+// 画布上的横坐标换成时间：和 draw() 里的 xOf 互逆
+function timeAt(clientX) {
+  const rect = canvas.getBoundingClientRect()
+  const px = rect.width * BEFORE / (BEFORE + AFTER)
+  return opts.player.getPos() + (clientX - rect.left - px) / rect.width * (BEFORE + AFTER)
 }
 
 // opts: { getRender: () => 最近一次渲染结果, player, onToggle: () => 播放 / 暂停 }
@@ -112,11 +123,27 @@ export function initVis(rootEl, o) {
     b.onclick = fn
     top.append(b)
   }
-  mk('⏯︎', () => opts.onToggle(), t('Play / pause (Space)'))
-  mk('✕', close, t('Close (Esc)'))
+  mk('✕', close, t('Back to code (Esc)'))
   canvas = document.createElement('canvas')
-  canvas.className = 'w-full h-full block'
+  canvas.className = 'w-full h-full block cursor-pointer touch-none'
   root.append(canvas, top)
+  // 点击定位；按住拖动时，拖过的距离换成时间往回或往前挪（像拖动卷帘本身）
+  let drag = null
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId)
+    drag = { x: e.clientX, t: opts.player.getPos(), moved: false }
+  })
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    const dx = e.clientX - drag.x
+    if (Math.abs(dx) > 4) drag.moved = true
+    if (drag.moved) opts.player.seek(Math.max(0, drag.t - dx / canvas.clientWidth * (BEFORE + AFTER)))
+  })
+  canvas.addEventListener('pointerup', (e) => {
+    if (drag && !drag.moved) opts.player.seek(Math.max(0, timeAt(e.clientX)))
+    drag = null
+  })
+  canvas.addEventListener('pointercancel', () => { drag = null })
   document.addEventListener('keydown', (e) => {
     if (root.style.display === 'none') return
     if (e.key === 'Escape') close()
@@ -125,13 +152,14 @@ export function initVis(rootEl, o) {
       opts.onToggle()
     }
   })
-  return function open() {
+  // 打开和关闭切换：开着的时候再点 📺 回到代码
+  return function toggle() {
+    if (root.style.display !== 'none') return close()
     const r = opts.getRender()
-    if (!r || !r.notes.length) return false
+    if (!r || !r.notes.length) return
     prepare(r)
     document.activeElement?.blur() // 不然按键会打进下面的编辑器
     root.style.display = 'block'
     loop()
-    return true
   }
 }

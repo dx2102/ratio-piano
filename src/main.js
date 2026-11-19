@@ -474,10 +474,10 @@ $('btn-practice').onpointerdown = (e) => {
   openPractice()
 }
 
-const openVis = initVis($('vis'), { getRender: () => lastRender, player, onToggle: togglePlay })
+const toggleVis = initVis($('vis'), { getRender: () => lastRender, player, onToggle: togglePlay })
 $('btn-vis').onpointerdown = async (e) => {
   if (e.button !== 0) return
-  if (await ensureRendered()) openVis()
+  if (await ensureRendered()) toggleVis()
 }
 
 initWave($('wave'), $('wavebox'))

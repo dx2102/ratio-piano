@@ -9,7 +9,7 @@
 <body class="bg-white text-black h-screen overflow-hidden">
   <div id="app" class="flex h-full">
     <aside id="sidebar" class="w-64 shrink-0 border-r border-gray-300 flex flex-col text-base bg-white">
-      <div class="flex items-center gap-1 px-2 py-1.5 border-b border-gray-200">
+      <div class="flex items-center gap-1 px-2 h-11 shrink-0 border-b border-gray-200">
         <div class="flex bg-gray-50 rounded-lg border border-gray-500 overflow-hidden">
           <button id="tab-files" data-i18n-title class="w-7 h-7 flex items-center justify-center bg-gray-200" title="My scores">📂</button>
           <button id="tab-env" data-i18n-title class="w-7 h-7 flex items-center justify-center hover:bg-gray-100" title="Envelope">📊</button>
@@ -62,8 +62,8 @@
         </div>
       </div>
     </aside>
-    <main class="flex-1 flex flex-col min-w-0">
-      <div id="topbar" class="flex items-center gap-2 px-2 h-9 shrink-0 border-b border-gray-200">
+    <main class="relative flex-1 flex flex-col min-w-0">
+      <div id="topbar" class="flex items-center gap-2 px-2 h-11 shrink-0 border-b border-gray-200">
         <button id="btn-sidebar" data-i18n-title class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-200" title="Toggle sidebar">◀</button>
         <button id="btn-play" class="w-7 h-7 flex items-center justify-center border border-gray-500 rounded-lg font-bold hover:bg-black hover:text-white disabled:opacity-30" disabled>▶︎</button>
         <span id="time" class="text-base tabular-nums text-gray-700 whitespace-nowrap">0:00 / 0:00</span>
@@ -75,13 +75,13 @@
         <span id="status" class="w-16 shrink-0 text-gray-500 text-sm whitespace-nowrap"></span>
       </div>
       <div id="editor" class="flex-1 min-h-0"></div>
+      <div id="vis" class="absolute inset-x-0 bottom-0 top-11 z-30 bg-white"></div>
       <div id="errbar" style="display:none" class="items-center px-3 py-1 border-t border-red-200 bg-red-50 text-sm shrink-0">
         <span id="error" class="text-red-600"></span>
       </div>
     </main>
   </div>
   <div id="ctxmenu" class="hidden fixed bg-white border border-gray-500 rounded-lg overflow-hidden shadow-lg z-50 text-base py-1"></div>
-  <div id="vis" class="fixed inset-0 z-40 bg-white"></div>
   <div id="practice" class="fixed inset-0 z-40 bg-white flex-col"></div>
   <script type="module" src="/src/main.js"></script>
 </body>

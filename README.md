@@ -27,8 +27,8 @@ Inside a part, `{ edo: 12 }` rounds the following notes to 12-TET and `{ edo: nu
   - Level 1: the same excerpt is played in just intonation and in 12-TET. Which one is just intonation?
   - Level 2: one note is replaced by candidate ratios that differ by a syntonic comma (for example 9/8 and 10/9). After answering, each candidate shows the wolf intervals it forms with the other notes, and which ratio the transcription uses.
   - Keys: 1 to 3 play the options, Enter goes to the next question, Esc closes.
-- Visualization (TV button in the top bar): a piano roll with the ratio of every note and the intervals between notes that sound together. Wolf intervals are red. Space plays and pauses.
-- Folders: right-click a score and choose "Move to folder". Right-click a folder to rename it; an empty name moves its scores out.
+- Visualization (TV button in the top bar): replaces the code editor with a piano roll that shows the ratio of every note and the intervals between notes that sound together. Wolf intervals are red. Click or drag the roll to seek; the progress bar in the top bar still works. Space plays and pauses, Esc goes back to the code.
+- Folders: folders can be nested. Drag a score or folder onto a folder with the mouse, or right-click (long press on touch screens) and choose "Move to". Deleting a folder keeps its scores and moves them up one level. The demo scores are in a read-only Examples folder.
 - Export: WAV, MP3 (320 kbps) and microtonal MIDI.
 
 ## Scripts
