@@ -17,13 +17,13 @@ let shown = null // 当前画的是哪次渲染的结果，渲染结果换了就
 let tailBeats = null // 右上角输入框：余音尾巴有几拍（乐谱时值结束之后）；null 表示自动
 
 // 每个音听得见的时间段 [t0, t1]。自动时和练习页一样：响度还剩开头的 1/4 以上都算在响；
-// 输入了拍数就是乐谱时值结束后再响这么多拍。两种都不超过引擎实际渲染的长度
+// 输入了拍数就是乐谱时值结束后再响这么多拍，可以比实际渲染的声音长（方便试验）；自动时不超过实际渲染的长度
 function prepare(render) {
   shown = render
   const spans = tailBeats == null ? withAudibleSpan(render.notes, render.env.decayPerSec)
     : render.notes.map((n) => {
       const t0 = n.start / SR
-      return { ...n, t0, t1: t0 + Math.min(n.nSamp / SR, n.dur + tailBeats * render.beat) }
+      return { ...n, t0, t1: t0 + n.dur + tailBeats * render.beat }
     })
   notes = spans.map((n) => ({ ...n, y: Math.log2(n.freq) }))
   const ys = notes.map((n) => n.y)
