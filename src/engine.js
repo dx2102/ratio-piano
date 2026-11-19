@@ -136,7 +136,8 @@ function planNotes(song, opt) {
       }
       if (typeof item === 'number') item = [item]
       if (!Array.isArray(item)) throw new Error(where + t(' is not a number or an array'))
-      for (const ratio of item) {
+      for (let k = 0; k < item.length; k++) {
+        const ratio = item[k]
         if (typeof ratio !== 'number' || !isFinite(ratio)) {
           throw new Error(where + t(' contains {v}, check for a missing comma nearby', { v: String(ratio) }))
         }
@@ -161,7 +162,7 @@ function planNotes(song, opt) {
           if (dist <= 1) gain *= (dist + 0.7) / 2
         }
         const start = Math.floor(SR * now)
-        notes.push({ part: p, item: i, dur: duration, freq, nSamp, gain, start })
+        notes.push({ part: p, item: i, k, ratio, dur: duration, freq, nSamp, gain, start })
         if (start + nSamp > maxEnd) maxEnd = start + nSamp
       }
       now += duration
@@ -193,29 +194,55 @@ function getEnv(cache, n, attack, release, decayPerSec) {
   return e
 }
 
-export async function renderScore(vars) {
+function scoreOptions(vars) {
   if (!Array.isArray(vars.song) || vars.song.length === 0 || !Array.isArray(vars.song[0])) {
     throw new Error(t('Define song = [[...], ...] (each inner array is one part)'))
   }
   const beat = vars.beat_duration ?? 0.144
-  const decayPerSec = vars.decay_per_second ?? 0.02
   const decayBeats = vars.decay_beats ?? 2
-  const attack = vars.attack_beats != null ? Math.max(1, Math.round(vars.attack_beats * beat * SR)) : 50
   const release = vars.release_beats != null ? Math.max(1, Math.round(vars.release_beats * beat * SR)) : 1000
-  const opt = {
-    baseFreq: vars.base_freq ?? 220 * Math.pow(2, 3 / 12),
+  return {
     beat,
-    edo: vars.edo ?? null,
-    tailSamp: Math.round(decayBeats * beat * SR) + release,
-    accentOn: vars.accent ?? false,
-    finalFadeNotes: vars.final_fade_notes ?? 0,
+    decayBeats,
+    release,
+    decayPerSec: vars.decay_per_second ?? 0.02,
+    attack: vars.attack_beats != null ? Math.max(1, Math.round(vars.attack_beats * beat * SR)) : 50,
+    plan: {
+      baseFreq: vars.base_freq ?? 220 * Math.pow(2, 3 / 12),
+      beat,
+      edo: vars.edo ?? null,
+      tailSamp: Math.round(decayBeats * beat * SR) + release,
+      accentOn: vars.accent ?? false,
+      finalFadeNotes: vars.final_fade_notes ?? 0,
+    },
   }
+}
+
+// 只排出音符表、不合成音频。每个音符带 part / item / k（和弦里第几个）/ ratio / start（采样点）/ dur（秒）
+export function planScore(vars) {
+  return planNotes(vars.song, scoreOptions(vars).plan).notes
+}
+
+// clip = [t0, t1]（秒）时只渲染这段时间里开始的音符，并把 t0 平移到开头，练习页截取片段用
+export async function renderScore(vars, clip = null) {
+  const { beat, decayBeats, release, decayPerSec, attack, plan: opt } = scoreOptions(vars)
 
   let wts = vars.wavetables
   if (!wts || !wts.length) wts = [defaultWavetable()]
   wts = wts.map(padWt)
 
   const plan = planNotes(vars.song, opt)
+  if (clip) {
+    const s0 = Math.floor(clip[0] * SR)
+    const s1 = Math.floor(clip[1] * SR)
+    plan.notes = plan.notes.filter((n) => n.start >= s0 && n.start < s1)
+      .map((n) => ({ ...n, start: n.start - s0 }))
+    plan.rests = []
+    // 长余音的曲子（比如 Wet Hands）尾巴很长，片段最多比 clip 多 1.5 秒，靠末尾淡出收掉
+    let end = 0
+    for (const n of plan.notes) end = Math.max(end, n.start + n.nSamp)
+    plan.total = Math.min(end + Math.floor(SR * 0.5), s1 - s0 + Math.floor(SR * 1.5))
+  }
   const audio = new Float64Array(plan.total)
   const envCache = new Map()
 
@@ -230,7 +257,7 @@ export async function renderScore(vars) {
       const inc = L * nt.freq / SR
       const start = nt.start
       const acc = nt.gain
-      const n = nt.nSamp
+      const n = Math.min(nt.nSamp, audio.length - start)
       let ph = 0
       for (let i = 0; i < n; i++) {
         const i0 = ph | 0

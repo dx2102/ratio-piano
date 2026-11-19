@@ -1,0 +1,58 @@
+// 练习页出题逻辑的自测：node scripts/test_quiz.mjs
+// 检查狼音程判断（含提案里 D 小三和弦的例子），再从每首示例各出几道题，打印出来看看是否合理
+import { readFileSync, readdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { renderScore } from '../src/engine.js'
+import {
+  toFraction, fmtRatio, wolfBetween, loadPiece, level2Targets, makeLevel1, makeLevel2,
+} from '../src/quiz.js'
+
+assert.deepEqual(toFraction(40 / 27), [40, 27])
+assert.equal(fmtRatio(9 / 8 / 2), '9/16')
+assert.equal(fmtRatio(3), '3')
+
+// C 大调里 F = 4/3、A = 5/3。D 写成 10/9 时和 A 是纯五度 3/2；写成 9/8 时是 40/27，窄一个音差
+assert.equal(wolfBetween(10 / 9, 5 / 3), null)
+const w = wolfBetween(9 / 8, 5 / 3)
+assert.equal(fmtRatio(w.interval), '40/27')
+assert.equal(w.pure, 3 / 2)
+assert.ok(Math.abs(w.off + 21.506) < 0.01)
+// 两种写法和 F 构成的小三度都没问题：4/3 ÷ 10/9 = 6/5（纯），4/3 ÷ 9/8 = 32/27（比 6/5 窄一个音差，也是狼）
+assert.equal(wolfBetween(10 / 9, 4 / 3), null)
+assert.equal(fmtRatio(wolfBetween(9 / 8, 4 / 3).interval), '32/27')
+// 正常的大三度、小三度、八度不能被当成狼
+for (const [a, b] of [[1, 5 / 4], [5 / 4, 3 / 2], [1, 2], [2 / 3, 3 / 2], [9 / 8, 45 / 32]]) {
+  assert.equal(wolfBetween(a, b), null, `${fmtRatio(a)} ${fmtRatio(b)}`)
+}
+console.log('狼音程判断：通过')
+
+// 固定种子的随机数，出题结果可复现
+let seed = 1
+const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+
+const dir = new URL('../src/scores/', import.meta.url)
+const pieces = readdirSync(dir)
+  .filter((f) => f.endsWith('.js') && f !== 'twinkle_template.js')
+  .map((f) => loadPiece({ id: f.slice(0, -3), name: f.slice(0, -3), code: readFileSync(new URL(f, dir), 'utf8') }))
+
+for (const pc of pieces) {
+  const ts = level2Targets(pc)
+  console.log(`${pc.demo.id}: ${pc.notes.length} 个音，${pc.end.toFixed(1)} 秒，第二级可出题的音 ${ts.length} 个`)
+}
+
+const q1 = makeLevel1(pieces, rnd)
+const a1 = await renderScore(q1.options[0], q1.clip)
+console.log(`第一级：${q1.piece.demo.id} ${q1.clip.map((x) => x.toFixed(2)).join('～')} 秒，纯律是 ${'AB'[q1.answer]}，片段 ${a1.seconds.toFixed(2)} 秒 ${a1.noteCount} 个音`)
+
+for (let i = 0; i < 6; i++) {
+  const q = makeLevel2(pieces, rnd)
+  const tg = q.target
+  console.log(`第二级：${q.piece.demo.id} 第 ${tg.part + 1} 声部第 ${tg.item + 1} 项，原文 ${fmtRatio(tg.ratio)}，片段 ${q.clip.map((x) => x.toFixed(2)).join('～')} 秒，目标音在 ${q.targetAt.toFixed(2)} 秒`)
+  for (const o of q.options) {
+    const ws = o.wolves.map((x) => `${x.held ? "同按" : "余音"} ${fmtRatio(x.with)} 成 ${fmtRatio(x.interval)}（${x.off > 0 ? '+' : ''}${x.off.toFixed(1)} 音分）`)
+    console.log(`    ${o.label}${o.original ? '（转写原文）' : ''}：${ws.length ? '狼音程 ' + ws.join('；') : '无狼音程'}`)
+  }
+}
+const a2 = await renderScore(makeLevel2(pieces, rnd).options[0].vars, q1.clip)
+assert.ok(a2.audio.every(Number.isFinite))
+console.log('渲染：通过')

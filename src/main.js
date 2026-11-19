@@ -13,11 +13,9 @@ import { setDiagnostics } from '@codemirror/lint'
 import { runUserCode, renderScore, songLocations, SR } from './engine.js'
 import { setPlaying, highlightExtension } from './highlight.js'
 import { listProjects, getProject, putProject, deleteProject } from './db.js'
-import bachCMinor from './scores/bach_cminor.js?raw'
-import bachCMajor from './scores/bach_cmajor.js?raw'
-import twinkle from './scores/twinkle.js?raw'
-import zeldaLullaby from './scores/zelda_lullaby.js?raw'
-import wetHands from './scores/wet_hands.js?raw'
+import twinkleTemplate from './scores/twinkle_template.js?raw'
+import { DEMOS } from './demos.js'
+import { initPractice } from './practice.js'
 import { encodeMidi, encodeWav, encodeMp3 } from './export.js'
 import { initWave, setWaveAudio, setWaveNotes, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
@@ -33,14 +31,6 @@ function saveSettings() {
   localStorage.setItem('ratio-music-settings', JSON.stringify(settings))
 }
 initLang(settings.lang)
-
-const DEMOS = [
-  { name: t('Twinkle Twinkle Little Star'), code: twinkle },
-  { name: t('Bach Prelude in C minor (just intonation)'), code: bachCMinor },
-  { name: t('Bach Prelude in C major (just intonation)'), code: bachCMajor },
-  { name: t("Zelda's Lullaby (just intonation)"), code: zeldaLullaby },
-  { name: t('Minecraft: Wet Hands (just intonation)'), code: wetHands },
-]
 
 let currentId = null
 let currentDemo = null
@@ -225,7 +215,7 @@ function renderDemoList() {
 async function init() {
   let projects = await listProjects()
   if (projects.length === 0) {
-    await putProject({ name: t('Twinkle Twinkle Little Star'), code: twinkle, mtime: Date.now() })
+    await putProject({ name: t('Twinkle Twinkle Little Star'), code: twinkleTemplate, mtime: Date.now() })
     projects = await listProjects()
   }
   currentId = projects[0].id
@@ -339,10 +329,10 @@ $('btn-sidebar').onpointerdown = (e) => {
 $('btn-new').onpointerdown = async (e) => {
   if (e.button !== 0) return
   await saveCurrent()
-  const id = await putProject({ name: t('Untitled'), code: twinkle, mtime: Date.now() })
+  const id = await putProject({ name: t('Untitled'), code: twinkleTemplate, mtime: Date.now() })
   currentId = id
   currentDemo = null
-  setCode(twinkle)
+  setCode(twinkleTemplate)
   renderDemoList()
   await refreshList()
 }
@@ -498,9 +488,9 @@ $('ctx-delete').onpointerdown = async (e) => {
     currentId = null
     const rest = await listProjects()
     if (rest.length === 0) {
-      const id = await putProject({ name: t('Twinkle Twinkle Little Star'), code: twinkle, mtime: Date.now() })
+      const id = await putProject({ name: t('Twinkle Twinkle Little Star'), code: twinkleTemplate, mtime: Date.now() })
       currentId = id
-      setCode(twinkle)
+      setCode(twinkleTemplate)
     } else {
       currentId = rest[0].id
       setCode(rest[0].code)
@@ -520,6 +510,16 @@ $('ctx-rename').onpointerdown = async (e) => {
   p.mtime = Date.now()
   await putProject(p)
   await refreshList()
+}
+
+const openPractice = initPractice($('practice'))
+$('btn-practice').onpointerdown = (e) => {
+  if (e.button !== 0) return
+  if (player.isPlaying()) {
+    player.pause()
+    syncPlayBtn()
+  }
+  openPractice()
 }
 
 initWave($('wave'), $('wavebox'))

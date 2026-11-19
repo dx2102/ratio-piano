@@ -50,6 +50,32 @@ const ZH = {
   ' is negative': ' 是负数',
   ': frequency {f} Hz exceeds the 3520 Hz limit': '：频率 {f} Hz 超过上限 3520 Hz',
   'Define song = [[...], ...] (each inner array is one part)': '需要定义 song = [[...], ...]（每个内层数组是一个声部）',
+  'Practice': '练习',
+  'Rendering…': '渲染中…',
+  'Level {n}': '第 {n} 级',
+  'Score {r} / {n}': '得分 {r} / {n}',
+  'Next →': '下一题 →',
+  '▶ A': '▶ A',
+  '▶ B': '▶ B',
+  'The same excerpt is played twice: once in just intonation, once rounded to 12-TET. Which one is just intonation?':
+    '同一段分别用纯律和 12 平均律播放，哪个是纯律？',
+  '{x} is just intonation': '{x} 是纯律',
+  'Just intonation was {x}.': '纯律是 {x}。',
+  'Listen to the note in part {p} at {s} (red mark below). Which ratio belongs there?':
+    '听第 {p} 声部在 {s} 处的那个音（下面红线的位置），这里应该填哪个比例？',
+  'Ratios are relative to the tonic and moved into one octave. Every candidate is played in the same excerpt; only that one note changes.':
+    '比例相对主音，并移到同一个八度里。每个候选都在同一个片段里播放，只有这一个音不同。',
+  'Choose': '选这个',
+  'Wolf with a note held at the same time: ': '和同时按着的音构成狼音程：',
+  'No wolf with the notes held at the same time': '和同时按着的音没有狼音程',
+  'With notes still ringing (reference only): ': '和还在响的余音（仅供参考）：',
+  'with {a}: {iv}, {c} cents {dir} than {p}': '和 {a} 成 {iv}，比 {p} {dir} {c} 音分',
+  'narrower': '窄',
+  'wider': '宽',
+  'your choice': '你的选择',
+  'chosen in my transcription': '转写里选的',
+  'The candidates do not differ in wolf intervals with held notes, so this question is not scored.':
+    '几个候选和同时按着的音的狼音程情况一样，这题不计分。',
 }
 
 let lang = 'zh'
