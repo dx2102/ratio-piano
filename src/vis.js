@@ -14,6 +14,7 @@ let opts = null
 let notes = []
 let range = [0, 1]
 let shown = null // 当前画的是哪次渲染的结果，渲染结果换了就重新准备
+let dragPos = null // 正在拖卷帘时画面停在的位置（秒）；拖动中不定位播放，松手才定位，免得反复切音频产生爆音
 let showBeats = null // 右上角输入框：每个音从开头算起一共显示几拍；null 表示自动
 
 // 每个音显示的时间段 [t0, t1]，都从音符开头算起。自动时和练习页一样：响度还剩开头的 1/4 以上都算在响，
@@ -61,7 +62,7 @@ function draw() {
   const c = canvas.getContext('2d')
   c.fillStyle = '#ffffff'
   c.fillRect(0, 0, W, H)
-  const pos = opts.player.getPos()
+  const pos = dragPos ?? opts.player.getPos()
   const px = W * BEFORE / (BEFORE + AFTER)
   const xOf = (tm) => px + (tm - pos) / (BEFORE + AFTER) * W
   const yOf = (y) => H - (y - range[0]) / (range[1] - range[0]) * H
@@ -190,7 +191,8 @@ export function initVis(rootEl, o) {
   canvas = document.createElement('canvas')
   canvas.className = 'w-full h-full block cursor-pointer touch-none'
   root.append(canvas, top)
-  // 点击定位；按住拖动时，拖过的距离换成时间往回或往前挪（像拖动卷帘本身）
+  // 点击定位；按住拖动时，拖过的距离换成时间往回或往前挪（像拖动卷帘本身）。
+  // 和顶栏进度条一样：拖动中只移动画面，松手时才定位一次
   let drag = null
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId)
@@ -200,13 +202,19 @@ export function initVis(rootEl, o) {
     if (!drag) return
     const dx = e.clientX - drag.x
     if (Math.abs(dx) > 4) drag.moved = true
-    if (drag.moved) opts.player.seek(Math.max(0, drag.t - dx / canvas.clientWidth * (BEFORE + AFTER)))
+    if (drag.moved) dragPos = Math.max(0, drag.t - dx / canvas.clientWidth * (BEFORE + AFTER))
   })
   canvas.addEventListener('pointerup', (e) => {
-    if (drag && !drag.moved) opts.player.seek(Math.max(0, timeAt(e.clientX)))
+    if (!drag) return
+    const to = drag.moved ? dragPos : Math.max(0, timeAt(e.clientX))
     drag = null
+    dragPos = null
+    opts.player.seek(to)
   })
-  canvas.addEventListener('pointercancel', () => { drag = null })
+  canvas.addEventListener('pointercancel', () => {
+    drag = null
+    dragPos = null
+  })
   document.addEventListener('keydown', (e) => {
     if (root.style.display === 'none') return
     if (e.target === input) { // 在输入框里打字时空格不播放，Esc 只退出输入框
