@@ -91,6 +91,34 @@ export function wolvesFor(notes, target, ratio) {
   return [...byPitch.values()].sort((a, b) => b.held - a.held || a.with - b.with)
 }
 
+// ---------- 太复杂的比例 ----------
+
+// 音程有多复杂：移到一个八度里（[1, 2)），化成最简分数 n/d，看 n × d。超过 COMPLEX_LIMIT 就算太复杂。
+// 5-limit 里常用的纯音程都不超过 240（16/15），狼音程远远超过（27/16 是 432，40/27 是 1080，81/80 是 6480），
+// 所以狼音程只是“太复杂”的一种。300 这条线是按这个间隔定的，不是哪里查来的标准
+export const COMPLEX_LIMIT = 300
+
+export function tooComplex(r1, r2) {
+  const interval = octaveReduce(Math.max(r1, r2) / Math.min(r1, r2))
+  const [n, d] = toFraction(interval)
+  if (n * d <= COMPLEX_LIMIT) return null
+  return { interval, nd: n * d, wolf: wolfBetween(r1, r2) } // wolf：离某个纯音程不到 30 音分时，附上差多少
+}
+
+// 假设 target 改成比例 ratio，列出它和同时发声的音之间太复杂的比例，同一个音高只算一次；held 的意思同 wolvesFor
+export function complexFor(notes, target, ratio) {
+  const byPitch = new Map()
+  for (const n of overlapping(notes, target)) {
+    const c = tooComplex(ratio, n.ratio)
+    if (!c) continue
+    const held = heldTogether(n, target)
+    const key = fmtRatio(n.ratio)
+    const old = byPitch.get(key)
+    if (!old || (held && !old.held)) byPitch.set(key, { ...c, with: n.ratio, held })
+  }
+  return [...byPitch.values()].sort((a, b) => b.held - a.held || a.with - b.with)
+}
+
 // ---------- 曲子 ----------
 
 // 给每个音算出听得见的时间段 [t0, t1]（秒）：至少是乐谱上的时值；之后按 decay_per_second 衰减，
@@ -174,7 +202,7 @@ function groupOf(ratio) {
   return GROUPS.find((g) => g.some((x) => Math.abs(cents(x / r)) < 0.5))
 }
 
-// 可以出题的音：属于某一组，并且至少有一个音和它同时发声（不然没有狼音程可查）
+// 可以出题的音：属于某一组，并且至少有一个音和它同时发声（不然没有比例可比）
 export function level2Targets(piece) {
   return piece.notes.filter((n) => groupOf(n.ratio) && overlapping(piece.notes, n).length > 0)
 }
@@ -192,7 +220,7 @@ export function makeLevel2(pieces, rnd = Math.random) {
       ratio,
       label: fmtRatio(g),
       vars: { ...pc.vars, song: replaceNote(pc.vars.song, target, ratio) },
-      wolves: wolvesFor(pc.notes, target, ratio),
+      issues: complexFor(pc.notes, target, ratio),
       original: Math.abs(cents(ratio / target.ratio)) < 0.5,
     }
   })
@@ -208,7 +236,7 @@ export function makeLevel2(pieces, rnd = Math.random) {
     clip: [t0, tTarget + target.dur + 2.5],
     targetAt: tTarget - t0,
     options: cands,
-    // 有同时按着的音就只拿同按的狼音程判对错；没有（比如一个声部的分解和弦）就拿余音判
+    // 有同时按着的音就只拿和同按的音的比例判对错；没有（比如一个声部的分解和弦）就拿余音判
     byHeld: overlapping(pc.notes, target).some((n) => heldTogether(n, target)),
   }
 }

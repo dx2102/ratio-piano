@@ -50,6 +50,15 @@ const ZH = {
   ': frequency {f} Hz exceeds the 3520 Hz limit': '：频率 {f} Hz 超过上限 3520 Hz',
   'Define song = [[...], ...] (each inner array is one part)': '需要定义 song = [[...], ...]（每个内层数组是一个声部）',
   'Practice': '练习',
+  'Too complex with a note held at the same time: ': '和同时按着的音的比例太复杂：',
+  'Too complex with a note still ringing: ': '和还在响的音的比例太复杂：',
+  'No complex ratio with the notes held at the same time': '和同时按着的音没有太复杂的比例',
+  'No complex ratio with the notes still ringing': '和还在响的音没有太复杂的比例',
+  'with {a}: {iv}': '和 {a} 成 {iv}',
+  ' ({c} cents {dir} than {p})': '（比 {p} {dir} {c} 音分）',
+  'The candidates do not differ in complex ratios, so this question is not scored.': '几个候选在“太复杂的比例”上没有区别，这题不计分。',
+  'After you choose, each candidate shows the ratios it forms with nearby notes that are too complex: moved into one octave as n/d, n × d is over {k}. Wolf intervals such as 40/27 are one kind of these.':
+    '选完后，每个候选会列出它和附近的音构成的太复杂的比例：移到一个八度里写成最简分数 n/d，n × d 超过 {k}。40/27 这样的狼音程是其中一种。',
   'Examples': '示例',
   'New folder': '新建文件夹',
   'New folder…': '新建文件夹…',
@@ -78,18 +87,11 @@ const ZH = {
   'Ratios are relative to the tonic and moved into one octave. Every candidate is played in the same excerpt; only that one note changes.':
     '比例相对主音，并移到同一个八度里。每个候选都在同一个片段里播放，只有这一个音不同。',
   'Choose': '选这个',
-  'Wolf with a note held at the same time: ': '和同时按着的音构成狼音程：',
-  'No wolf with the notes held at the same time': '和同时按着的音没有狼音程',
   'With notes still ringing (reference only): ': '和还在响的余音（仅供参考）：',
-  'with {a}: {iv}, {c} cents {dir} than {p}': '和 {a} 成 {iv}，比 {p} {dir} {c} 音分',
   'narrower': '窄',
   'wider': '宽',
   'your choice': '你的选择',
   'chosen in my transcription': '转写里选的',
-  'Wolf with a note still ringing: ': '和还在响的音构成狼音程：',
-  'No wolf with the notes still ringing': '和还在响的音没有狼音程',
-  'The candidates do not differ in wolf intervals, so this question is not scored.':
-    '几个候选的狼音程情况一样，这题不计分。',
 }
 
 let lang = 'zh'

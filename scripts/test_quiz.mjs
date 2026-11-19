@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { renderScore, planScore, forceTuning, runUserCode } from '../src/engine.js'
 import {
-  toFraction, fmtRatio, wolfBetween, loadPiece, level2Targets, makeLevel1, makeLevel2, heldTogether,
+  toFraction, fmtRatio, wolfBetween, tooComplex, loadPiece, level2Targets, makeLevel1, makeLevel2, heldTogether,
 } from '../src/quiz.js'
 
 assert.deepEqual(toFraction(40 / 27), [40, 27])
@@ -25,6 +25,14 @@ for (const [a, b] of [[1, 5 / 4], [5 / 4, 3 / 2], [1, 2], [2 / 3, 3 / 2], [9 / 8
   assert.equal(wolfBetween(a, b), null, `${fmtRatio(a)} ${fmtRatio(b)}`)
 }
 console.log('狼音程判断：通过')
+
+// 太复杂的比例：常用纯音程都不算，狼音程和三全音 45/32 算；狼音程附带离纯音程多远
+for (const x of [3 / 2, 5 / 4, 6 / 5, 9 / 8, 10 / 9, 15 / 8, 16 / 15, 7 / 4, 7 / 5, 2]) assert.equal(tooComplex(1, x), null, fmtRatio(x))
+assert.equal(fmtRatio(tooComplex(9 / 8, 5 / 3).interval), '40/27')
+assert.equal(tooComplex(9 / 8, 5 / 3).wolf.pure, 3 / 2)
+assert.equal(tooComplex(1, 45 / 32).wolf, null)
+assert.equal(tooComplex(1, 81 / 80).nd, 6480)
+console.log('复杂比例判断：通过')
 
 // 曲中切换律制：{ edo: 12 } 之后取整，{ edo: null } 切回纯律，只管所在声部；forceTuning 去掉标记
 {
@@ -70,8 +78,8 @@ for (let i = 0; i < 6; i++) {
   const tg = q.target
   console.log(`第二级：${q.piece.demo.id} 第 ${tg.part + 1} 声部第 ${tg.item + 1} 项，原文 ${fmtRatio(tg.ratio)}，片段 ${q.clip.map((x) => x.toFixed(2)).join('～')} 秒，目标音在 ${q.targetAt.toFixed(2)} 秒`)
   for (const o of q.options) {
-    const ws = o.wolves.map((x) => `${x.held ? "同按" : "余音"} ${fmtRatio(x.with)} 成 ${fmtRatio(x.interval)}（${x.off > 0 ? '+' : ''}${x.off.toFixed(1)} 音分）`)
-    console.log(`    ${o.label}${o.original ? '（转写原文）' : ''}：${ws.length ? '狼音程 ' + ws.join('；') : '无狼音程'}`)
+    const ws = o.issues.map((x) => `${x.held ? '同按' : '余音'} ${fmtRatio(x.with)} 成 ${fmtRatio(x.interval)}（n×d = ${x.nd}${x.wolf ? '，狼' : ''}）`)
+    console.log(`    ${o.label}${o.original ? '（转写原文）' : ''}：${ws.length ? '太复杂 ' + ws.join('；') : '没有太复杂的比例'}`)
   }
 }
 const a2 = await renderScore(makeLevel2(pieces, rnd).options[0].vars, q1.clip)

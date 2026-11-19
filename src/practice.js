@@ -1,7 +1,7 @@
 // 练习页：盖在编辑器上面的一层全屏界面。出题和判分在 quiz.js，这里只管界面和放音
 import { renderScore, SR } from './engine.js'
 import { DEMOS } from './demos.js'
-import { loadPiece, makeLevel1, makeLevel2, fmtRatio } from './quiz.js'
+import { loadPiece, makeLevel1, makeLevel2, fmtRatio, COMPLEX_LIMIT } from './quiz.js'
 import { t } from './i18n.js'
 
 const BTN = 'px-3 py-1 shrink-0 whitespace-nowrap border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30'
@@ -15,6 +15,7 @@ let audios = []
 let gain = 1
 let chosen = null
 let busy = false
+let again = false // 渲染途中切换了级别，渲染完要按新级别重新出题
 const score = { 1: [0, 0], 2: [0, 0] }
 
 let ctx = null
@@ -82,6 +83,7 @@ async function next() {
     for (const o of nq.options) out.push((await renderScore(level === 1 ? o : o.vars, nq.clip)).audio)
     let peak = 0
     for (const a of out) for (let k = 0; k < a.length; k++) peak = Math.max(peak, Math.abs(a[k]))
+    if (nq.level !== level) return // 渲染途中切换了级别，这道题作废，finally 里会重新出题
     gain = peak > 0 ? 0.9 / peak : 0
     audios = out
     q = nq
@@ -91,16 +93,21 @@ async function next() {
     draw(String(e.message || e))
   } finally {
     busy = false
+    if (again) {
+      again = false
+      next()
+    }
   }
 }
 
-// 第二级判对错：目标音有同时按着的音时只看“同按”的狼音程，余音的只作参考；
-// 没有同按的音（一个声部的分解和弦）时看余音。几个候选在这点上没区别时不计分
-function gradedWolves(o) {
-  return q.byHeld ? o.wolves.filter((w) => w.held) : o.wolves
+// 第二级判对错：看候选和附近的音有没有太复杂的比例（quiz.js 的 tooComplex，狼音程是其中一种）。
+// 目标音有同时按着的音时只看和它们的比例，和余音的只作参考；没有同按的音（一个声部的分解和弦）时看余音。
+// 几个候选在这点上没区别时不计分
+function graded(o) {
+  return q.byHeld ? o.issues.filter((c) => c.held) : o.issues
 }
 function level2Gradable() {
-  const clean = q.options.map((o) => gradedWolves(o).length === 0)
+  const clean = q.options.map((o) => graded(o).length === 0)
   return clean.some((c) => c) && clean.some((c) => !c)
 }
 
@@ -113,17 +120,20 @@ function answer(i) {
     if (i === q.answer) s[0]++
   } else if (level2Gradable()) {
     s[1]++
-    if (gradedWolves(q.options[i]).length === 0) s[0]++
+    if (graded(q.options[i]).length === 0) s[0]++
   }
   draw()
 }
 
-function wolfText(w) {
-  const off = Math.abs(w.off).toFixed(1)
-  const dir = w.off < 0 ? t('narrower') : t('wider')
-  return t('with {a}: {iv}, {c} cents {dir} than {p}', {
-    a: fmtRatio(w.with), iv: fmtRatio(w.interval), c: off, dir, p: fmtRatio(w.pure),
-  })
+// “和 5/3 成 40/27（比 3/2 窄 21.5 音分）”：括号只在它离某个纯音程很近（狼音程）时出现
+function issueText(c) {
+  let s = t('with {a}: {iv}', { a: fmtRatio(c.with), iv: fmtRatio(c.interval) })
+  if (c.wolf) {
+    s += t(' ({c} cents {dir} than {p})', {
+      c: Math.abs(c.wolf.off).toFixed(1), dir: c.wolf.off < 0 ? t('narrower') : t('wider'), p: fmtRatio(c.wolf.pure),
+    })
+  }
+  return s
 }
 
 function drawLevel1(box) {
@@ -151,6 +161,7 @@ function drawLevel2(box) {
     p: tg.part + 1, s: fmtSec(q.targetAt),
   })))
   box.append(el('p', 'mb-3 text-sm text-gray-500', t('Ratios are relative to the tonic and moved into one octave. Every candidate is played in the same excerpt; only that one note changes.')))
+  box.append(el('p', 'mb-3 text-sm text-gray-500', t('After you choose, each candidate shows the ratios it forms with nearby notes that are too complex: moved into one octave as n/d, n × d is over {k}. Wolf intervals such as 40/27 are one kind of these.', { k: COMPLEX_LIMIT })))
   const graded = level2Gradable()
   for (let i = 0; i < q.options.length; i++) {
     const o = q.options[i]
@@ -161,14 +172,14 @@ function drawLevel2(box) {
     row.append(pickBtn)
     if (chosen != null) {
       const info = el('div', 'text-sm leading-6')
-      const graded = gradedWolves(o)
-      const ring = q.byHeld ? o.wolves.filter((w) => !w.held) : []
-      const bad = q.byHeld ? t('Wolf with a note held at the same time: ') : t('Wolf with a note still ringing: ')
-      const good = q.byHeld ? t('No wolf with the notes held at the same time') : t('No wolf with the notes still ringing')
-      info.append(el('div', graded.length ? 'text-red-600' : 'text-green-700',
-        graded.length ? '✗ ' + bad + graded.map(wolfText).join('; ') : '✓ ' + good))
+      const bad = graded(o)
+      const ring = q.byHeld ? o.issues.filter((c) => !c.held) : []
+      const badText = q.byHeld ? t('Too complex with a note held at the same time: ') : t('Too complex with a note still ringing: ')
+      const goodText = q.byHeld ? t('No complex ratio with the notes held at the same time') : t('No complex ratio with the notes still ringing')
+      info.append(el('div', bad.length ? 'text-red-600' : 'text-green-700',
+        bad.length ? '✗ ' + badText + bad.map(issueText).join('; ') : '✓ ' + goodText))
       if (ring.length) {
-        info.append(el('div', 'text-gray-500', t('With notes still ringing (reference only): ') + ring.map(wolfText).join('; ')))
+        info.append(el('div', 'text-gray-500', t('With notes still ringing (reference only): ') + ring.map(issueText).join('; ')))
       }
       const tags = []
       if (i === chosen) tags.push(t('your choice'))
@@ -179,7 +190,7 @@ function drawLevel2(box) {
     box.append(row)
   }
   if (chosen != null && !graded) {
-    box.append(el('p', 'text-sm text-gray-500', t('The candidates do not differ in wolf intervals, so this question is not scored.')))
+    box.append(el('p', 'text-sm text-gray-500', t('The candidates do not differ in complex ratios, so this question is not scored.')))
   }
 }
 
@@ -215,7 +226,12 @@ function draw(msg) {
   const top = el('div', 'flex items-center gap-2 px-3 h-11 border-b border-gray-200 shrink-0')
   top.append(el('div', 'font-bold mr-2', t('Practice')))
   for (const lv of [1, 2]) {
-    const b = button(t('Level {n}', { n: lv }), () => { if (level !== lv && !busy) { level = lv; next() } },
+    const b = button(t('Level {n}', { n: lv }), () => {
+      if (level === lv) return
+      level = lv
+      if (busy) again = true
+      else next()
+    },
       BTN + (lv === level ? ' bg-black text-white' : ''))
     top.append(b)
   }

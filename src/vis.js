@@ -1,6 +1,7 @@
-// 可视化：盖住代码编辑器的卷帘，顶栏的播放键和进度条照常能用。纵轴是音高（对数），每个音一条横条，
-// 写着它在乐谱里的比例；播放头上，同时在响的相邻两个音之间标出它们的音程比例。在卷帘上点击或拖动可以定位
-import { fmtRatio, octaveReduce, withAudibleSpan, wolfBetween } from './quiz.js'
+// 可视化：盖住代码编辑器的卷帘，顶栏的播放键和进度条照常能用。纵轴是音高（对数），每个音一条淡色横条。
+// 播放线上给每个正在响的音画一个圆点，左边写它相对主音的比例，右边写相邻两个音的比例（太复杂的用红色）。
+// 在卷帘上点击或拖动可以定位
+import { fmtRatio, octaveReduce, withAudibleSpan, tooComplex } from './quiz.js'
 import { t } from './i18n.js'
 
 const BEFORE = 2 // 播放头左边显示几秒
@@ -21,6 +22,25 @@ function prepare(render) {
   range = [Math.min(...ys) - 0.15, Math.max(...ys) + 0.15]
 }
 
+// 把一串标签的纵坐标错开，相邻两个至少差 gap（输入按 y 从小到大排好）。先往下推，超出底边再整体往上挪
+function spread(ys, gap, H) {
+  const out = ys.slice()
+  for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + gap)
+  const over = out.length ? out[out.length - 1] - (H - gap / 2) : 0
+  if (over > 0) for (let i = 0; i < out.length; i++) out[i] -= over
+  for (let i = out.length - 2; i >= 0; i--) out[i] = Math.min(out[i], out[i + 1] - gap)
+  return out
+}
+
+function label(c, text, x, y, align, color, dpr) {
+  c.textAlign = align
+  const w = c.measureText(text).width
+  c.fillStyle = 'rgba(255,255,255,0.9)'
+  c.fillRect(align === 'right' ? x - w - 4 * dpr : x - 4 * dpr, y - 9 * dpr, w + 8 * dpr, 18 * dpr)
+  c.fillStyle = color
+  c.fillText(text, x, y)
+}
+
 function draw() {
   const dpr = window.devicePixelRatio || 1
   const W = Math.round(canvas.clientWidth * dpr)
@@ -36,29 +56,23 @@ function draw() {
   const px = W * BEFORE / (BEFORE + AFTER)
   const xOf = (tm) => px + (tm - pos) / (BEFORE + AFTER) * W
   const yOf = (y) => H - (y - range[0]) / (range[1] - range[0]) * H
-  const rowH = Math.max(12 * dpr, Math.min(22 * dpr, H / ((range[1] - range[0]) * 24)))
-  c.font = `${Math.round(rowH * 0.75)}px ui-monospace, Menlo, monospace`
-  c.textBaseline = 'middle'
+  const rowH = Math.max(6 * dpr, Math.min(16 * dpr, H / ((range[1] - range[0]) * 24)))
 
+  // 音符矩形：不写字，颜色都很淡；正在按着的深一点，还在响的余音次之
   const sounding = []
+  c.lineWidth = dpr
   for (const n of notes) {
     if (n.t1 < pos - BEFORE || n.t0 > pos + AFTER) continue
     const held = n.t0 <= pos && pos < n.t0 + n.dur
     const ringing = !held && n.t0 <= pos && pos < n.t1
-    if (held || ringing) sounding.push(n)
+    if (held || ringing) sounding.push({ n, held })
     const x0 = xOf(n.t0)
-    const x1 = xOf(n.t0 + n.dur)
-    const y = yOf(n.y)
-    c.fillStyle = held ? '#111827' : ringing ? '#9ca3af' : '#f3f4f6'
-    c.strokeStyle = '#6b7280'
-    c.lineWidth = dpr
-    c.fillRect(x0, y - rowH / 2, Math.max(1, x1 - x0 - dpr), rowH)
-    c.strokeRect(x0, y - rowH / 2, Math.max(1, x1 - x0 - dpr), rowH)
-    const label = fmtRatio(n.ratio)
-    if (c.measureText(label).width + 4 * dpr < x1 - x0) {
-      c.fillStyle = held ? '#ffffff' : '#111827'
-      c.fillText(label, x0 + 3 * dpr, y)
-    }
+    const w = Math.max(1, xOf(n.t0 + n.dur) - x0 - dpr)
+    const y = yOf(n.y) - rowH / 2
+    c.fillStyle = held ? '#c4c4c4' : ringing ? '#e5e5e5' : '#f5f5f5'
+    c.strokeStyle = held ? '#8a8a8a' : '#d4d4d4'
+    c.fillRect(x0, y, w, rowH)
+    c.strokeRect(x0, y, w, rowH)
   }
 
   c.strokeStyle = '#dc2626'
@@ -68,24 +82,42 @@ function draw() {
   c.lineTo(px, H)
   c.stroke()
 
-  // 播放头右边，按音高从低到高把相邻两个在响的音的音程写出来（同一个音高只算一次），狼音程用红色
+  // 正在响的音（同一个音高只算一次，同按优先），按音高从高到低（屏幕从上到下）排
   const byPitch = new Map()
-  for (const n of sounding) byPitch.set(fmtRatio(n.ratio), n)
-  const ss = [...byPitch.values()].sort((a, b) => a.y - b.y)
+  for (const s of sounding) {
+    const k = fmtRatio(s.n.ratio)
+    if (!byPitch.has(k) || s.held) byPitch.set(k, s)
+  }
+  const ss = [...byPitch.values()].sort((a, b) => b.n.y - a.n.y)
+
+  // 播放线上的小圆点：实心是按着的，空心是余音
+  for (const s of ss) {
+    c.beginPath()
+    c.arc(px, yOf(s.n.y), 4 * dpr, 0, Math.PI * 2)
+    c.fillStyle = s.held ? '#111827' : '#ffffff'
+    c.fill()
+    c.strokeStyle = '#111827'
+    c.lineWidth = 1.5 * dpr
+    c.stroke()
+  }
+
   c.font = `bold ${Math.round(14 * dpr)}px ui-monospace, Menlo, monospace`
-  for (let i = 1; i < ss.length; i++) {
-    const a = ss[i - 1]
-    const b = ss[i]
+  c.textBaseline = 'middle'
+  const gap = 18 * dpr
+  // 左边：每个音相对主音的比例
+  const ly = spread(ss.map((s) => yOf(s.n.y)), gap, H)
+  ss.forEach((s, i) => label(c, fmtRatio(s.n.ratio), px - 10 * dpr, ly[i], 'right', s.held ? '#111827' : '#6b7280', dpr))
+  // 右边：相邻两个音的比例，写在两音中间；太复杂的用红色
+  const pairs = []
+  for (let i = 1; i < ss.length; i++) pairs.push([ss[i].n, ss[i - 1].n])
+  const ry = spread(pairs.map(([a, b]) => (yOf(a.y) + yOf(b.y)) / 2), gap, H)
+  pairs.forEach(([a, b], i) => {
     const iv = b.ratio / a.ratio
     const red = octaveReduce(iv)
-    const label = fmtRatio(iv) + (iv > 2 && red > 1 + 1e-9 ? '  (' + fmtRatio(red) + ')' : '')
-    const y = (yOf(a.y) + yOf(b.y)) / 2
-    const w = c.measureText(label).width
-    c.fillStyle = 'rgba(255,255,255,0.85)'
-    c.fillRect(px + 6 * dpr, y - 9 * dpr, w + 8 * dpr, 18 * dpr)
-    c.fillStyle = wolfBetween(a.ratio, b.ratio) ? '#dc2626' : '#111827'
-    c.fillText(label, px + 10 * dpr, y)
-  }
+    const text = fmtRatio(iv) + (iv > 2 && red > 1 + 1e-9 ? ' (' + fmtRatio(red) + ')' : '')
+    label(c, text, px + 10 * dpr, ry[i], 'left', tooComplex(a.ratio, b.ratio) ? '#dc2626' : '#111827', dpr)
+  })
+  c.textAlign = 'left'
 }
 
 function loop() {
