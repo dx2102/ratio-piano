@@ -28,6 +28,7 @@ Inside a part, `{ edo: 12 }` rounds the following notes to 12-TET and `{ edo: nu
   - Level 2: one note is replaced by candidate ratios that differ by a syntonic comma (for example 9/8 and 10/9). After answering, each candidate shows the wolf intervals it forms with the other notes, and which ratio the transcription uses.
   - Keys: 1 to 3 play the options, Enter goes to the next question, Esc closes.
 - Visualization (TV button in the top bar): a piano roll with the ratio of every note and the intervals between notes that sound together. Wolf intervals are red. Space plays and pauses.
+- Folders: right-click a score and choose "Move to folder". Right-click a folder to rename it; an empty name moves its scores out.
 - Export: WAV, MP3 (320 kbps) and microtonal MIDI.
 
 ## Scripts
