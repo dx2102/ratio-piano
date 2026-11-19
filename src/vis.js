@@ -1,7 +1,7 @@
 // 可视化：盖住代码编辑器的卷帘，顶栏的播放键和进度条照常能用。纵轴是音高（对数），每个音一条淡色横条。
 // 播放线上给每个正在响的音画一个圆点，左边写它相对主音的比例，右边写相邻两个音的比例（太复杂的用红色）。
 // 在卷帘上点击或拖动可以定位
-import { fmtRatio, octaveReduce, withAudibleSpan, tooComplex } from './quiz.js'
+import { fmtRatio, withAudibleSpan, tooComplex } from './quiz.js'
 import { t } from './i18n.js'
 
 const BEFORE = 2 // 播放头左边显示几秒
@@ -112,10 +112,7 @@ function draw() {
   for (let i = 1; i < ss.length; i++) pairs.push([ss[i].n, ss[i - 1].n])
   const ry = spread(pairs.map(([a, b]) => (yOf(a.y) + yOf(b.y)) / 2), gap, H)
   pairs.forEach(([a, b], i) => {
-    const iv = b.ratio / a.ratio
-    const red = octaveReduce(iv)
-    const text = fmtRatio(iv) + (iv > 2 && red > 1 + 1e-9 ? ' (' + fmtRatio(red) + ')' : '')
-    label(c, text, px + 10 * dpr, ry[i], 'left', tooComplex(a.ratio, b.ratio) ? '#dc2626' : '#111827', dpr)
+    label(c, fmtRatio(b.ratio / a.ratio), px + 10 * dpr, ry[i], 'left', tooComplex(a.ratio, b.ratio) ? '#dc2626' : '#111827', dpr)
   })
   c.textAlign = 'left'
 }
