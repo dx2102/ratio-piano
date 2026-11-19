@@ -93,14 +93,14 @@ for (const type of ['second', 'tritone25', 'tritone45', 'seventh']) {
   const q = makeIdentify(pieces, 16, type, rnd)
   if (!q) { console.log(`辨认题 ${type}：示例里出不了`); continue }
   assert.ok(q.answer >= 0 && q.answer < q.options.length)
-  console.log(`辨认题 ${type}：${show(q)}，转写写的是 ${q.written}，谜题版是 ${q.options[q.answer].long}，候选 ${q.options.map((o) => o.label).join(' / ')}`)
+  console.log(`辨认题 ${type}：${show(q)}，转写写的是 ${q.written.join('，')}，谜题版是 ${q.options[q.answer].label}${q.options[q.answer].aboveG ? '（G 上方 ' + q.options[q.answer].aboveG + '）' : ''}，候选 ${q.options.map((o) => o.label).join(' / ')}`)
 }
 
 // 共同音：两版里只有一版挪了
 {
   const q = makeCommonTone(pieces, 16, rnd)
   assert.ok(q && q.options.length === 2)
-  console.log(`共同音：${show(q)}，音 ${q.note}（转写 ${q.written}），挪 ${fmtRatio(q.comma)}，没挪的是 ${'AB'[q.answer]}`)
+  console.log(`共同音：${show(q)}，音 ${q.note}（转写 ${q.written.join('，')}），挪 ${fmtRatio(q.comma)}，没挪的是 ${'AB'[q.answer]}`)
 }
 
 // 标注题：最简单的不会比转写复杂；填进去的比例取整到 12 平均律要和原来是同一个半音
@@ -109,7 +109,7 @@ for (const type of ['second', 'tritone25', 'tritone45', 'seventh']) {
   assert.ok(q.best.score <= q.originalScore + 1e-9)
   for (const [i, s] of q.slots.entries()) {
     assert.equal(semitoneOf(q.best.choice[i]), s.semitone)
-    console.log(`  标注音 ${i + 1}：转写 ${s.written}，候选 ${s.candidates.map(fmtRatio).join(' ')}`)
+    console.log(`  标注音 ${i + 1}：转写 ${s.written.join('，')}，候选 ${s.candidates.map(fmtRatio).join(' ')}`)
   }
   console.log(`标注题：${show(q)}，转写复杂度 ${q.originalScore.toFixed(1)}，最简单 ${q.best.score.toFixed(1)}（${q.best.choice.map(fmtRatio).join('、')}）`)
   assert.equal(fmtRatio(parseRatio('10/9')), '10/9')

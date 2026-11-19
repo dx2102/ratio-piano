@@ -201,14 +201,14 @@ function search(pieces, beats, rnd, tryOne, tries = 120) {
   return null
 }
 
-// 一组音在转写里各写成什么、各几次，比如“9/8 ×3，10/9 ×1”
+// 一组音在转写里各写成什么、各几次，比如 ['9/8 ×3', '10/9 ×1']（怎么拼接交给界面，中英文的逗号不一样）
 function writtenAs(notes) {
   const m = new Map()
   for (const n of notes) {
     const k = fmtRatio(octaveReduce(n.ratio))
     m.set(k, (m.get(k) || 0) + 1)
   }
-  return [...m].map(([k, v]) => k + ' ×' + v).join('，')
+  return [...m].map(([k, v]) => k + ' ×' + v)
 }
 
 // 聚焦用的和弦：目标音（换成 ratio）加上和它同时在响的音，每个都拉长成 sec 秒，衰减放慢，好听出拍
@@ -269,11 +269,10 @@ export function makeIdentify(pieces, beats, type, rnd = Math.random) {
     const members = inWin.filter((n) => inGroup(n.ratio, match))
     const others = pc.notes.filter((n) => !members.includes(n))
     const options = spec.group.map((g) => {
-      const label = fmtRatio(g) + (spec.asSeventh ? ' （' + 'G 上方 ' + spec.asSeventh[fmtRatio(g)] + '）' : '')
       return {
         ratio: g,
         label: fmtRatio(g),
-        long: label,
+        aboveG: spec.asSeventh ? spec.asSeventh[fmtRatio(g)] : null, // 属七题：这个 F 相对 G 是几（16/9、9/5、7/4）
         vars: { ...pc.vars, song: replaceNotes(pc.vars.song, members, (n) => g * octaveOf(n.ratio)) },
         focus: focusVars(pc, target, g * octaveOf(target.ratio)),
         issues: complexFor([...others, target], target, g * octaveOf(target.ratio)),

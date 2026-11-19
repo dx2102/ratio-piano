@@ -63,6 +63,8 @@ const button = (text, fn, cls = BTN) => {
   return b
 }
 const fmtSec = (s) => s.toFixed(1) + 's'
+// 列表的分隔符跟着界面语言走：中文用全角逗号和分号
+const list = (xs) => xs.join(t(', '))
 
 // ---------- 放音 ----------
 
@@ -239,6 +241,9 @@ function drawEdo(box) {
   if (chosen != null) verdict(box, chosen === q.answer, t('Just intonation was {x}.', { x: 'AB'[q.answer] }))
 }
 
+// 属七题的候选后面注明它相对 G 是几，比如“27/20（G 上方 9/5）”
+const longLabel = (o) => (o.aboveG ? t('{r} ({s} above G)', { r: o.label, s: o.aboveG }) : o.label)
+
 function drawIdentify(box) {
   box.append(el('p', 'mb-1', t('Every {g} in the excerpt (red marks) was written the same way. Listen to the mystery version, compare it with the candidates, and say which one it uses.', {
     g: q.options.map((o) => o.label).join(' / '),
@@ -251,13 +256,13 @@ function drawIdentify(box) {
   box.append(row)
   answerRow(box, q.options.map((o) => t('It is {x}', { x: o.label })))
   if (chosen == null) return
-  verdict(box, chosen === q.answer, t('The mystery version used {x}.', { x: q.options[q.answer].long }))
-  box.append(el('p', 'mb-2 text-sm', t('In the transcription: {w}', { w: q.written })))
+  verdict(box, chosen === q.answer, t('The mystery version used {x}.', { x: longLabel(q.options[q.answer]) }))
+  box.append(el('p', 'mb-2 text-sm', t('In the transcription: {w}', { w: list(q.written) })))
   for (const o of q.options) {
     const d = el('div', 'text-sm mb-1')
     d.append(el('span', 'font-mono font-bold mr-2', o.label))
     d.append(o.issues.length
-      ? el('span', 'text-red-600', t('too complex: ') + o.issues.map(issueText).join('; '))
+      ? el('span', 'text-red-600', t('too complex: ') + o.issues.map(issueText).join(t('; ')))
       : el('span', 'text-green-700', t('no complex ratio with the notes around it')))
     box.append(d)
   }
@@ -273,7 +278,7 @@ function drawCommon(box) {
   verdict(box, chosen === q.answer, t('{x} stays fixed. In the other version the note moves {dir} from {s}.', {
     x: 'AB'[q.answer], dir: q.comma > 1 ? t('up by 81/80') : t('down by 81/80'), s: fmtSec(q.moveAt),
   }))
-  box.append(el('p', 'text-sm', t('In the transcription: {w}', { w: q.written })))
+  box.append(el('p', 'text-sm', t('In the transcription: {w}', { w: list(q.written) })))
 }
 
 // 标注题：输入框改动时只更新下面的状态，不重画整个界面，免得输入框失去焦点
@@ -306,7 +311,7 @@ function drawLabel(box) {
     input.disabled = labelResult != null
     input.oninput = () => { labelInputs[i] = input.value; refresh() }
     row.append(input, errs[i])
-    if (labelResult) row.append(el('span', 'text-sm text-gray-600', t('transcription: {w}', { w: s.written })))
+    if (labelResult) row.append(el('span', 'text-sm text-gray-600', t('transcription: {w}', { w: list(s.written) })))
     box.append(row)
   })
   const row = el('div', 'flex flex-wrap gap-2 my-3')
@@ -336,7 +341,7 @@ function drawLabel(box) {
   table.style.gridTemplateColumns = 'auto auto 1fr'
   const line = (name, v, ratios) => table.append(el('span', '', name), el('span', 'text-right', v.toFixed(1)), el('span', '', ratios))
   line(t('Yours'), labelResult.mine, labelResult.choice.map(fmtRatio).join('  '))
-  line(t('Transcription'), q.originalScore, q.slots.map((s) => s.written).join('；'))
+  line(t('Transcription'), q.originalScore, q.slots.map((s) => list(s.written)).join(t('; ')))
   line(t('Simplest'), q.best.score, q.best.choice.map(fmtRatio).join('  '))
   box.append(table)
   box.append(el('p', 'text-sm text-gray-500 mt-1', t('The simplest is not always the best sounding; the transcription is there for comparison.')))
