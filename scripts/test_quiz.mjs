@@ -89,7 +89,7 @@ for (const edos of [[12], [19, 31]]) {
 }
 
 // 辨认题：谜题版就是某一个候选；片段里这一组的音都换了
-for (const type of ['second', 'tritone', 'seventh']) {
+for (const type of ['second', 'tritone25', 'tritone45', 'seventh']) {
   const q = makeIdentify(pieces, 16, type, rnd)
   if (!q) { console.log(`辨认题 ${type}：示例里出不了`); continue }
   assert.ok(q.answer >= 0 && q.answer < q.options.length)

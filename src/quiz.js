@@ -241,11 +241,14 @@ export function makeEdo(pieces, beats, edos, rnd = Math.random) {
 
 // ---------- 题型二到四：辨认谜题版用的是哪个比例 ----------
 
-// 每组候选是同一个音级的几种写法（相对主音）。seventh 只在 G（3/2）同时在响时出，
-// 那时 F 的三种写法 4/3、27/20、21/16 正好是 G 属七和弦的七音 16/9、9/5、7/4
+// 每组候选是同一个音级的几种写法（相对主音）。match 是哪些写法的音可以拿来出题（默认就是候选本身）：
+// 三全音两种题都从写成 7/5、45/32、25/18 的音里出，只是候选不同。7/5 和 45/32 只差 7.7 音分，很难听出来。
+// seventh 只在 G（3/2）同时在响时出，那时 F 的三种写法 4/3、27/20、21/16 正好是 G 属七和弦的七音 16/9、9/5、7/4
+const TRITONES = [7 / 5, 45 / 32, 25 / 18]
 export const ID_TYPES = {
   second: { group: [9 / 8, 10 / 9] },
-  tritone: { group: [7 / 5, 45 / 32, 25 / 18] },
+  tritone25: { group: [7 / 5, 25 / 18], match: TRITONES },
+  tritone45: { group: [7 / 5, 45 / 32], match: TRITONES },
   seventh: {
     group: [4 / 3, 27 / 20, 21 / 16],
     asSeventh: { [fmtRatio(4 / 3)]: '16/9', [fmtRatio(27 / 20)]: '9/5', [fmtRatio(21 / 16)]: '7/4' },
@@ -258,11 +261,12 @@ export function makeIdentify(pieces, beats, type, rnd = Math.random) {
   const spec = ID_TYPES[type]
   return search(pieces, beats, rnd, (pc, win) => {
     const inWin = notesIn(pc, win)
-    const targets = inWin.filter((n) => inGroup(n.ratio, spec.group) &&
-      overlapping(pc.notes, n).some((m) => !inGroup(m.ratio, spec.group)) && (!spec.needs || spec.needs(pc, n)))
+    const match = spec.match ?? spec.group
+    const targets = inWin.filter((n) => inGroup(n.ratio, match) &&
+      overlapping(pc.notes, n).some((m) => !inGroup(m.ratio, match)) && (!spec.needs || spec.needs(pc, n)))
     if (!targets.length) return null
     const target = pick(targets, rnd)
-    const members = inWin.filter((n) => inGroup(n.ratio, spec.group))
+    const members = inWin.filter((n) => inGroup(n.ratio, match))
     const others = pc.notes.filter((n) => !members.includes(n))
     const options = spec.group.map((g) => {
       const label = fmtRatio(g) + (spec.asSeventh ? ' （' + 'G 上方 ' + spec.asSeventh[fmtRatio(g)] + '）' : '')

@@ -13,12 +13,14 @@ const BTN = 'px-3 py-1 shrink-0 whitespace-nowrap border border-gray-500 rounded
 const FADE = 0.01
 const SETTINGS_KEY = 'ratio-music-practice'
 
-const TYPES = ['edo', 'second', 'tritone', 'seventh', 'common', 'label']
-const ID_TYPES = ['second', 'tritone', 'seventh']
+// 最难的 7/5 vs 45/32 放在最后
+const TYPES = ['edo', 'second', 'tritone25', 'seventh', 'common', 'label', 'tritone45']
+const ID_TYPES = ['second', 'tritone25', 'seventh', 'tritone45']
 const TYPE_NAMES = {
   edo: 'Just or equal temperament',
   second: '9/8 or 10/9',
-  tritone: 'Tritone: 7/5, 45/32 or 25/18',
+  tritone25: 'Tritone: 7/5 or 25/18',
+  tritone45: 'Tritone: 7/5 or 45/32 (hard)',
   seventh: 'Seventh of the dominant seventh',
   common: 'Did the common tone move?',
   label: 'Label the ratios',
@@ -28,6 +30,7 @@ const settings = Object.assign(
   { type: 'edo', source: 'demos', beats: 16, edos: '12', focus: false },
   JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'),
 )
+if (!TYPES.includes(settings.type)) settings.type = settings.type === 'tritone' ? 'tritone25' : 'edo' // 旧版本存的题型
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
 
 let root = null
