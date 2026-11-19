@@ -35,6 +35,14 @@ export function toEdo(part, edo) {
   })
 }
 
+// 曲中切换律制：声部里写 { edo: 12 }，之后的音取整到 12 平均律；{ edo: null } 切回纯律。只管所在的声部
+const isTuningMark = (it) => it !== null && typeof it === 'object' && !Array.isArray(it) && 'edo' in it
+
+// 去掉所有切换标记，整首用同一种律制（edo 为 null 是纯律）。练习页和批量导出做对比版本时用
+export function forceTuning(vars, edo) {
+  return { ...vars, edo, song: vars.song.map((part) => part.filter((it) => !isTuningMark(it))) }
+}
+
 let _defaultWt = null
 function defaultWavetable() {
   if (_defaultWt) return _defaultWt
@@ -111,7 +119,7 @@ function distMultiple(x, n) {
 }
 
 function planNotes(song, opt) {
-  const { baseFreq, beat, edo, tailSamp, accentOn, finalFadeNotes } = opt
+  const { baseFreq, beat, tailSamp, accentOn, finalFadeNotes } = opt
   const notes = []
   const rests = []
   let maxEnd = 0
@@ -120,6 +128,7 @@ function planNotes(song, opt) {
     if (!Array.isArray(part)) throw new Error(t('part {n} of song is not an array', { n: p + 1 }))
     let now = 0
     let duration = beat
+    let edo = opt.edo
     for (let i = 0; i < part.length; i++) {
       let item = part[i]
       const where = t('part {p}, item {i}', { p: p + 1, i: i + 1 })
@@ -128,6 +137,10 @@ function planNotes(song, opt) {
           throw new Error(where + t(': its duration marker is {v}, check for a missing comma nearby', { v: String(item[0]) }))
         }
         duration = item[0] * beat
+        continue
+      }
+      if (isTuningMark(item)) {
+        edo = item.edo
         continue
       }
       if (item !== null && typeof item === 'object' && !Array.isArray(item)) continue

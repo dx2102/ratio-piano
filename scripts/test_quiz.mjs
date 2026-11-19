@@ -2,7 +2,7 @@
 // 检查狼音程判断（含提案里 D 小三和弦的例子），再从每首示例各出几道题，打印出来看看是否合理
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { renderScore } from '../src/engine.js'
+import { renderScore, planScore, forceTuning, runUserCode } from '../src/engine.js'
 import {
   toFraction, fmtRatio, wolfBetween, loadPiece, level2Targets, makeLevel1, makeLevel2,
 } from '../src/quiz.js'
@@ -25,6 +25,17 @@ for (const [a, b] of [[1, 5 / 4], [5 / 4, 3 / 2], [1, 2], [2 / 3, 3 / 2], [9 / 8
   assert.equal(wolfBetween(a, b), null, `${fmtRatio(a)} ${fmtRatio(b)}`)
 }
 console.log('狼音程判断：通过')
+
+// 曲中切换律制：{ edo: 12 } 之后取整，{ edo: null } 切回纯律，只管所在声部；forceTuning 去掉标记
+{
+  const v = runUserCode('let base_freq = 100\nlet song = [[5/4, {edo: 12}, 5/4, {edo: null}, 5/4], [5/4, 5/4]]')
+  const f = planScore(v).map((n) => +n.freq.toFixed(3))
+  assert.deepEqual(f, [125, 125.992, 125, 125, 125])
+  assert.deepEqual(planScore(forceTuning(v, 12)).map((n) => +n.freq.toFixed(3)), Array(5).fill(125.992))
+  assert.deepEqual(planScore(forceTuning(v, null)).map((n) => n.freq), Array(5).fill(125))
+  assert.equal(v.song[0].length, 5)
+}
+console.log('律制切换：通过')
 
 // 固定种子的随机数，出题结果可复现
 let seed = 1

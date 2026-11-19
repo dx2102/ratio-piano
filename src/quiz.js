@@ -1,5 +1,5 @@
 // 练习页的出题和判分逻辑，不碰 DOM，可以直接在 node 里测（scripts/test_quiz.mjs）
-import { runUserCode, planScore, SR } from './engine.js'
+import { runUserCode, planScore, forceTuning, SR } from './engine.js'
 
 // ---------- 比例的小工具 ----------
 
@@ -86,12 +86,13 @@ export function wolvesFor(notes, target, ratio) {
 
 // 预处理一首示例：跑一遍乐谱代码，拿到变量和音符表。
 // 每个音算出听得见的时间段 [t0, t1]：至少是乐谱上的时值；之后按 decay_per_second 衰减，
-// 响度还剩开头的 1/4 以上都算在响（不超过引擎实际渲染的长度）
+// 响度还剩开头的 1/4 以上都算在响（不超过引擎实际渲染的长度）。
+// 乐谱里的律制切换标记一开始就去掉，整首按纯律：去掉标记后 item 的编号会变，后面换音要和这里用同一份 song
 export function loadPiece(demo) {
-  const vars = runUserCode(demo.code)
+  const vars = forceTuning(runUserCode(demo.code), null)
   const decay = vars.decay_per_second ?? 0.02
   const ring = decay < 1 ? Math.log(0.25) / Math.log(decay) : Infinity
-  const notes = planScore({ ...vars, edo: null }).map((n) => {
+  const notes = planScore(vars).map((n) => {
     const t0 = n.start / SR
     return { ...n, t0, t1: t0 + Math.max(n.dur, Math.min(n.nSamp / SR, ring)) }
   })
@@ -132,8 +133,8 @@ export function makeLevel1(pieces, rnd = Math.random, len = 6) {
   const pc = pick(pieces, rnd)
   const starts = [...new Set(pc.notes.map((n) => n.start / SR))].filter((t) => t + len <= pc.end)
   const t0 = starts.length ? pick(starts, rnd) : 0
-  const ji = { ...pc.vars, edo: null }
-  const et = { ...pc.vars, edo: 12 }
+  const ji = pc.vars
+  const et = forceTuning(pc.vars, 12)
   const jiFirst = rnd() < 0.5
   return {
     level: 1,
@@ -176,7 +177,7 @@ export function makeLevel2(pieces, rnd = Math.random) {
     return {
       ratio,
       label: fmtRatio(g),
-      vars: { ...pc.vars, edo: null, song: replaceNote(pc.vars.song, target, ratio) },
+      vars: { ...pc.vars, song: replaceNote(pc.vars.song, target, ratio) },
       wolves: wolvesFor(pc.notes, target, ratio),
       original: Math.abs(cents(ratio / target.ratio)) < 0.5,
     }
