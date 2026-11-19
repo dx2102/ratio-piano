@@ -1,9 +1,10 @@
 // 找出每首曲子里二级音（移到一个八度里是 9/8 或 10/9 的音）在哪些地方，按狼音程看哪种写法更干净。
 // 用法：node scripts/analyze_second.mjs > analysis/second-degree.md
-// 判断和练习页第二级一样（quiz.js 的 wolvesFor）：“同按”是乐谱时值重叠，“余音”是前面的音还剩 1/4 以上响度。
+// 只看狼音程（quiz.js 的 wolvesFor）：“同按”是乐谱时值重叠，“余音”是前面的音还剩 1/4 以上响度，结论只按同按分类。
+// 同时比较比例简单程度的更完整的分析见 analyze_complexity.mjs。
 // 行号来自 songLocations，只在乐谱里没有律制切换标记时准确（现有的曲子都没有）
 import { readFileSync, readdirSync } from 'node:fs'
-import { songLocations, SR } from '../src/engine.js'
+import { songLocations } from '../src/engine.js'
 import { loadPiece, wolvesFor, overlapping, heldTogether, octaveReduce, cents, fmtRatio } from '../src/quiz.js'
 
 const NINE = 9 / 8
