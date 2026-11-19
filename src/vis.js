@@ -1,6 +1,7 @@
 // 可视化：盖住代码编辑器的卷帘，顶栏的播放键和进度条照常能用。纵轴是音高（对数），每个音一条淡色横条。
 // 播放线上给每个正在响的音画一个圆点，左边写它相对主音的比例，右边写相邻两个音的比例（太复杂的用红色）。
 // 在卷帘上点击或拖动可以定位
+import { SR } from './engine.js'
 import { fmtRatio, withAudibleSpan, tooComplex } from './quiz.js'
 import { t } from './i18n.js'
 
@@ -13,11 +14,18 @@ let opts = null
 let notes = []
 let range = [0, 1]
 let shown = null // 当前画的是哪次渲染的结果，渲染结果换了就重新准备
+let tailSec = null // 右上角输入框：余音尾巴的秒数（乐谱时值结束之后）；null 表示自动
 
-// 和练习页一样：响度还剩开头的 1/4 以上都算在响，分解和弦里前面的音也能连上音程
+// 每个音听得见的时间段 [t0, t1]。自动时和练习页一样：响度还剩开头的 1/4 以上都算在响；
+// 输入了秒数就是乐谱时值结束后再响这么久。两种都不超过引擎实际渲染的长度
 function prepare(render) {
   shown = render
-  notes = withAudibleSpan(render.notes, render.env.decayPerSec).map((n) => ({ ...n, y: Math.log2(n.freq) }))
+  const spans = tailSec == null ? withAudibleSpan(render.notes, render.env.decayPerSec)
+    : render.notes.map((n) => {
+      const t0 = n.start / SR
+      return { ...n, t0, t1: t0 + Math.min(n.nSamp / SR, n.dur + tailSec) }
+    })
+  notes = spans.map((n) => ({ ...n, y: Math.log2(n.freq) }))
   const ys = notes.map((n) => n.y)
   range = [Math.min(...ys) - 0.15, Math.max(...ys) + 0.15]
 }
@@ -152,7 +160,23 @@ export function initVis(rootEl, o) {
   root.style.display = 'none'
   root.innerHTML = ''
   const top = document.createElement('div')
-  top.className = 'absolute top-2 right-2 flex gap-2 z-10'
+  top.className = 'absolute top-2 right-2 flex items-center gap-2 z-10'
+  const tail = document.createElement('label')
+  tail.className = 'flex items-center gap-1 px-2 h-9 border border-gray-500 rounded-lg bg-white text-sm'
+  tail.title = t('Leave empty for automatic: until the note decays to 1/4 of its loudness')
+  const input = document.createElement('input')
+  input.type = 'number'
+  input.min = '0'
+  input.step = '0.1'
+  input.placeholder = t('auto')
+  input.className = 'w-14 px-1 border border-gray-300 rounded text-right'
+  input.oninput = () => {
+    const v = parseFloat(input.value)
+    tailSec = input.value === '' || !(v >= 0) ? null : v
+    if (shown) prepare(shown)
+  }
+  tail.append(t('Tail'), input, t('s'))
+  top.append(tail)
   const mk = (text, fn, title) => {
     const b = document.createElement('button')
     b.className = 'w-9 h-9 flex items-center justify-center border border-gray-500 rounded-lg bg-white hover:bg-black hover:text-white'
@@ -184,6 +208,10 @@ export function initVis(rootEl, o) {
   canvas.addEventListener('pointercancel', () => { drag = null })
   document.addEventListener('keydown', (e) => {
     if (root.style.display === 'none') return
+    if (e.target === input) { // 在输入框里打字时空格不播放，Esc 只退出输入框
+      if (e.key === 'Escape' || e.key === 'Enter') input.blur()
+      return
+    }
     if (e.key === 'Escape') close()
     else if (e.key === ' ') {
       e.preventDefault()
