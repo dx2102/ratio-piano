@@ -23,7 +23,7 @@ Inside a part, `{ edo: 12 }` rounds the following notes to 12-TET and `{ edo: nu
 
 ## Features
 
-- Practice page (target button in the sidebar). Questions are cut from a random run of bars (set `beats_per_bar` in a score; the default is 4), taken from all examples, all your scores, or one score. Question types:
+- Practice page (target button in the sidebar). Questions are cut from a random excerpt that starts at a bar line and lasts a chosen number of beats (set `beats_per_bar` in a score; the default is 4), taken from all examples, all your scores, or one score. Question types:
   - Just intonation or N-tone equal temperament (you choose N, for example 12, 19, 31).
   - Identify the ratio: 9/8 or 10/9; 7/5, 45/32 or 25/18; the seventh of a G dominant seventh (F as 4/3, 27/20 or 21/16). Every such note in the excerpt is rewritten the same way; listen to the mystery version and compare it with the candidates. "Focus" plays only the chord at that note, held for a few seconds.
   - Did the common tone move: one version keeps a repeated note fixed, the other moves it by 81/80 halfway.

@@ -69,28 +69,28 @@ const pieces = readdirSync(dir)
   .filter((f) => f.endsWith('.js') && f !== 'twinkle_template.js')
   .map((f) => loadPiece({ id: f.slice(0, -3), name: f.slice(0, -3), code: readFileSync(new URL(f, dir), 'utf8') }))
 
-// 按小节切片段：小星星每小节 4 拍、每拍 0.5 秒，2 小节就是 4 秒，从 0 开始一小节一小节往后挪
+// 切片段：小星星每小节 4 拍、每拍 0.5 秒，8 拍就是 4 秒，起点从 0 开始一小节一小节往后挪
 {
   const tw = pieces.find((pc) => pc.demo.id === 'twinkle')
-  const ws = barWindows(tw, 2)
+  const ws = barWindows(tw, 8)
   assert.deepEqual(ws[0], [0, 4])
   assert.deepEqual(ws[1], [2, 6])
-  for (const pc of pieces) console.log(`${pc.demo.id}：${pc.notes.length} 个音，${pc.end.toFixed(1)} 秒，2 小节的片段 ${barWindows(pc, 2).length} 个`)
+  for (const pc of pieces) console.log(`${pc.demo.id}：${pc.notes.length} 个音，${pc.end.toFixed(1)} 秒，16 拍的片段 ${barWindows(pc, 16).length} 个`)
 }
-console.log('按小节切片段：通过')
+console.log('切片段：通过')
 
 const show = (q) => `${q.piece.demo.id} ${q.clip.map((x) => x.toFixed(1)).join('～')} 秒`
 
 // 纯律 vs N 平均律
 for (const edos of [[12], [19, 31]]) {
-  const q = makeEdo(pieces, 2, edos, rnd)
+  const q = makeEdo(pieces, 16, edos, rnd)
   assert.ok(edos.includes(q.edo) && q.options[q.answer].edo == null)
   console.log(`纯律 vs ${q.edo} 平均律：${show(q)}，纯律是 ${'AB'[q.answer]}`)
 }
 
 // 辨认题：谜题版就是某一个候选；片段里这一组的音都换了
 for (const type of ['second', 'tritone', 'seventh']) {
-  const q = makeIdentify(pieces, 2, type, rnd)
+  const q = makeIdentify(pieces, 16, type, rnd)
   if (!q) { console.log(`辨认题 ${type}：示例里出不了`); continue }
   assert.ok(q.answer >= 0 && q.answer < q.options.length)
   console.log(`辨认题 ${type}：${show(q)}，转写写的是 ${q.written}，谜题版是 ${q.options[q.answer].long}，候选 ${q.options.map((o) => o.label).join(' / ')}`)
@@ -98,14 +98,14 @@ for (const type of ['second', 'tritone', 'seventh']) {
 
 // 共同音：两版里只有一版挪了
 {
-  const q = makeCommonTone(pieces, 2, rnd)
+  const q = makeCommonTone(pieces, 16, rnd)
   assert.ok(q && q.options.length === 2)
   console.log(`共同音：${show(q)}，音 ${q.note}（转写 ${q.written}），挪 ${fmtRatio(q.comma)}，没挪的是 ${'AB'[q.answer]}`)
 }
 
 // 标注题：最简单的不会比转写复杂；填进去的比例取整到 12 平均律要和原来是同一个半音
 {
-  const q = makeLabel(pieces, 2, rnd)
+  const q = makeLabel(pieces, 16, rnd)
   assert.ok(q.best.score <= q.originalScore + 1e-9)
   for (const [i, s] of q.slots.entries()) {
     assert.equal(semitoneOf(q.best.choice[i]), s.semitone)
@@ -119,7 +119,7 @@ for (const type of ['second', 'tritone', 'seventh']) {
 
 // 渲染一道辨认题的片段和聚焦和弦
 {
-  const q = makeIdentify(pieces, 2, 'second', rnd)
+  const q = makeIdentify(pieces, 16, 'second', rnd)
   const a = await renderScore(q.options[0].vars, q.clip)
   const f = await renderScore(q.options[0].focus)
   assert.ok(a.audio.every(Number.isFinite) && f.audio.every(Number.isFinite))

@@ -1,5 +1,5 @@
 // 练习页：盖在编辑器上面的一层全屏界面。出题和判分在 quiz.js，这里只管界面、设置和放音。
-// 设置（题型、从哪里抽、几小节、平均律的 N、聚焦）存在 localStorage，下次打开还在
+// 设置（题型、从哪里抽、几拍、平均律的 N、聚焦）存在 localStorage，下次打开还在
 import { renderScore, SR } from './engine.js'
 import { DEMOS } from './demos.js'
 import { listProjects } from './db.js'
@@ -25,7 +25,7 @@ const TYPE_NAMES = {
 }
 
 const settings = Object.assign(
-  { type: 'edo', source: 'demos', bars: 2, edos: '12', focus: false },
+  { type: 'edo', source: 'demos', beats: 16, edos: '12', focus: false },
   JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'),
 )
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
@@ -133,15 +133,15 @@ function piecesFor(source) {
 // ---------- 出题 ----------
 
 function makeQuestion(pieces) {
-  const bars = Math.max(1, Math.round(settings.bars) || 2)
+  const beats = Math.max(1, Math.round(settings.beats) || 16)
   const type = settings.type
   if (type === 'edo') {
     const edos = String(settings.edos).split(/[\s,，]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0)
-    return makeEdo(pieces, bars, edos.length ? edos : [12])
+    return makeEdo(pieces, beats, edos.length ? edos : [12])
   }
-  if (type === 'common') return makeCommonTone(pieces, bars)
-  if (type === 'label') return makeLabel(pieces, bars)
-  return makeIdentify(pieces, bars, type)
+  if (type === 'common') return makeCommonTone(pieces, beats)
+  if (type === 'label') return makeLabel(pieces, beats)
+  return makeIdentify(pieces, beats, type)
 }
 
 async function next() {
@@ -162,7 +162,7 @@ async function next() {
     if (!pieces.length) throw new Error(t('No score in this source can be played.'))
     const type = settings.type
     const nq = makeQuestion(pieces)
-    if (!nq) throw new Error(t('No question of this type can be made from this source. Try another source or more bars.'))
+    if (!nq) throw new Error(t('No question of this type can be made from this source. Try another source or more beats.'))
     const out = []
     const focus = []
     if (type !== 'label') {
@@ -395,14 +395,15 @@ function settingsRow() {
   sel.onchange = () => { settings.source = sel.value; saveSettings(); next() }
   field(t('From') + ' ', sel)
 
-  const bars = el('input', 'w-12 px-1 py-0.5 border border-gray-400 rounded text-right')
-  bars.inputMode = 'numeric'
-  bars.value = settings.bars
-  bars.onchange = () => {
-    const v = Math.round(parseFloat(bars.value))
-    if (v >= 1) { settings.bars = v; saveSettings(); next() } else bars.value = settings.bars
+  const beats = el('input', 'w-12 px-1 py-0.5 border border-gray-400 rounded text-right')
+  beats.inputMode = 'numeric'
+  beats.value = settings.beats
+  beats.title = t('Excerpts start at a bar line. How long a beat is depends on the score.')
+  beats.onchange = () => {
+    const v = Math.round(parseFloat(beats.value))
+    if (v >= 1) { settings.beats = v; saveSettings(); next() } else beats.value = settings.beats
   }
-  field(t('Bars') + ' ', bars)
+  field(t('Beats') + ' ', beats)
 
   if (settings.type === 'edo') {
     const edos = el('input', 'w-24 px-1 py-0.5 border border-gray-400 rounded font-mono')

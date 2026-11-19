@@ -144,13 +144,13 @@ export function loadPiece(demo) {
   return { demo, vars, notes, end }
 }
 
-// 按小节切出所有长度为 bars 小节的片段 [起点秒, 终点秒]。
+// 切出所有长度为 beats 拍、从小节线开始的片段 [起点秒, 终点秒]。
 // 一小节几拍看乐谱里的 beats_per_bar（默认 4），bar_offset 是弱起的拍数（第一个完整小节从第几拍开始）
-export function barWindows(pc, bars) {
+export function barWindows(pc, beats) {
   const beat = pc.vars.beat_duration ?? 0.144
   const barLen = (pc.vars.beats_per_bar ?? 4) * beat
   const off = (pc.vars.bar_offset ?? 0) * beat
-  const len = bars * barLen
+  const len = beats * beat
   const out = []
   for (let t = off; t + len <= pc.end + EPS; t += barLen) out.push([t, t + len])
   if (!out.length) out.push([0, Math.min(pc.end, len)]) // 整首比片段还短
@@ -189,12 +189,12 @@ function shuffle(arr, rnd) {
   return a
 }
 
-// 随机挑曲子和片段，直到 tryOne 出得了题（返回非空），最多试 tries 次。出不了返回 null
-function search(pieces, bars, rnd, tryOne, tries = 120) {
+// 随机挑曲子和片段（beats 拍长），直到 tryOne 出得了题（返回非空），最多试 tries 次。出不了返回 null
+function search(pieces, beats, rnd, tryOne, tries = 120) {
   if (!pieces.length) return null
   for (let i = 0; i < tries; i++) {
     const pc = pick(pieces, rnd)
-    const win = pick(barWindows(pc, bars), rnd)
+    const win = pick(barWindows(pc, beats), rnd)
     const q = tryOne(pc, win)
     if (q) return { piece: pc, clip: win, ...q }
   }
@@ -228,8 +228,8 @@ export function focusVars(pc, target, ratio, sec = 3) {
 
 // ---------- 题型一：纯律还是 N 平均律 ----------
 
-export function makeEdo(pieces, bars, edos, rnd = Math.random) {
-  return search(pieces, bars, rnd, (pc, win) => {
+export function makeEdo(pieces, beats, edos, rnd = Math.random) {
+  return search(pieces, beats, rnd, (pc, win) => {
     if (!notesIn(pc, win).length) return null
     const edo = pick(edos, rnd)
     const jiFirst = rnd() < 0.5
@@ -254,9 +254,9 @@ export const ID_TYPES = {
 }
 
 // 片段里属于这一组的音全部换成同一个候选（各自保留八度），出几个版本；随机挑一个当谜题版
-export function makeIdentify(pieces, bars, type, rnd = Math.random) {
+export function makeIdentify(pieces, beats, type, rnd = Math.random) {
   const spec = ID_TYPES[type]
-  return search(pieces, bars, rnd, (pc, win) => {
+  return search(pieces, beats, rnd, (pc, win) => {
     const inWin = notesIn(pc, win)
     const targets = inWin.filter((n) => inGroup(n.ratio, spec.group) &&
       overlapping(pc.notes, n).some((m) => !inGroup(m.ratio, spec.group)) && (!spec.needs || spec.needs(pc, n)))
@@ -290,8 +290,8 @@ export function makeIdentify(pieces, bars, type, rnd = Math.random) {
 
 // 片段里挑一个出现至少 3 次、横跨片段一半以上的音级。一版全部写成第一次出现时的比例（不挪），
 // 另一版从中间往后的都乘或除一个音差 81/80（挪了）。问哪一版没挪
-export function makeCommonTone(pieces, bars, rnd = Math.random) {
-  return search(pieces, bars, rnd, (pc, win) => {
+export function makeCommonTone(pieces, beats, rnd = Math.random) {
+  return search(pieces, beats, rnd, (pc, win) => {
     const inWin = notesIn(pc, win)
     const byClass = new Map()
     for (const n of inWin) {
@@ -375,9 +375,9 @@ export function labelVars(q, choice) {
 }
 
 // 挑 k 个音级让用户填（优先挑 9/8 和 10/9 这种有歧义的），算出转写的复杂度和所有候选组合里最简单的
-export function makeLabel(pieces, bars, rnd = Math.random, k = 3) {
+export function makeLabel(pieces, beats, rnd = Math.random, k = 3) {
   const AMBIG = [9 / 8, 10 / 9, 4 / 3, 27 / 20, 5 / 3, 27 / 16, 6 / 5, 32 / 27, 16 / 9, 9 / 5, 7 / 4, 7 / 5, 45 / 32, 25 / 18]
-  return search(pieces, bars, rnd, (pc, win) => {
+  return search(pieces, beats, rnd, (pc, win) => {
     const inWin = notesIn(pc, win)
     const byClass = new Map()
     for (const n of inWin) {
