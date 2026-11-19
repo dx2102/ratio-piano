@@ -37,7 +37,7 @@ export function encodeWav(f64) {
 
 export async function encodeMp3(f64) {
   const pcm = normalize16(f64)
-  const enc = new Mp3Encoder(1, SR, 192)
+  const enc = new Mp3Encoder(1, SR, 320)
   const parts = []
   const mc = new MessageChannel()
   const tick = () => new Promise((r) => { mc.port1.onmessage = r; mc.port2.postMessage(0) })

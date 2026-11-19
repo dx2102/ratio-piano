@@ -1,5 +1,5 @@
 // 把 src/scores/ 里的每首曲子各导出一个纯律版和一个 12 平均律版，放进 exports/，用来做 A/B 对比。
-// 用法：node scripts/export_versions.mjs [--wav] [曲子名...]   默认出 MP3（192 kbps），--wav 出 WAV；不给名字就导出全部（twinkle_template 除外）
+// 用法：node scripts/export_versions.mjs [--wav] [曲子名...]   默认出 MP3（320 kbps），--wav 出 WAV；不给名字就导出全部（twinkle_template 除外）
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { runUserCode, renderScore, forceTuning } from '../src/engine.js'
 import { encodeWav, encodeMp3 } from '../src/export.js'
