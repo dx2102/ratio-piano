@@ -129,6 +129,7 @@ export function initVis(rootEl, o) {
     const r = opts.getRender()
     if (!r || !r.notes.length) return false
     prepare(r)
+    document.activeElement?.blur() // 不然按键会打进下面的编辑器
     root.style.display = 'block'
     loop()
     return true

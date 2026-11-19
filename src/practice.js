@@ -257,6 +257,8 @@ export function initPractice(rootEl) {
   document.addEventListener('keydown', onKey)
   barLoop()
   return function open() {
+    // 编辑器还有焦点的话，在练习页里按键会悄悄打进下面的乐谱
+    document.activeElement?.blur()
     root.style.display = 'flex'
     if (!q && !busy) next()
     else draw()
