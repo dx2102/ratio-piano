@@ -227,7 +227,8 @@ function draw(msg) {
     box.append(el('p', 'text-gray-500', msg || ''))
     return
   }
-  box.append(el('div', 'text-sm text-gray-500 mb-2', q.piece.demo.name + ' · ' + fmtSec(q.clip[0]) + '–' + fmtSec(q.clip[1])))
+  box.append(el('div', 'text-sm text-gray-500 mb-2', q.piece.demo.name + ' · ' + fmtSec(q.clip[0]) + '–' + fmtSec(q.clip[1]) +
+    ' · ' + t('keys 1–{n} play, Enter next', { n: audios.length })))
   drawBar(box)
   if (level === 1) drawLevel1(box)
   else drawLevel2(box)
@@ -239,9 +240,21 @@ function close() {
   root.style.display = 'none'
 }
 
+// 快捷键：数字键播放第几个选项，Enter 答完后下一题，Esc 关闭
+function onKey(e) {
+  if (root.style.display === 'none' || e.ctrlKey || e.metaKey || e.altKey) return
+  const n = Number(e.key)
+  if (q && Number.isInteger(n) && n >= 1 && n <= audios.length) play(n - 1)
+  else if (e.key === 'Enter' && chosen != null) next()
+  else if (e.key === 'Escape') close()
+  else return
+  e.preventDefault()
+}
+
 export function initPractice(rootEl) {
   root = rootEl
   root.style.display = 'none'
+  document.addEventListener('keydown', onKey)
   barLoop()
   return function open() {
     root.style.display = 'flex'
