@@ -23,8 +23,9 @@ export function fmtRatio(x) {
   return b === 1 ? String(a) : a + '/' + b
 }
 
-// 移到 [1, 2) 这个八度里
+// 移到 [1, 2) 这个八度里。0（休止符）和负数原样返回，不然下面的循环永远停不下来
 export function octaveReduce(x) {
+  if (!(x > 0) || !isFinite(x)) return x
   while (x >= 2) x /= 2
   while (x < 1) x *= 2
   return x

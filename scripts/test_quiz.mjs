@@ -4,12 +4,13 @@ import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { renderScore, planScore, forceTuning, runUserCode } from '../src/engine.js'
 import {
-  toFraction, fmtRatio, wolfBetween, tooComplex, loadPiece, level2Targets, makeLevel1, makeLevel2, heldTogether,
+  toFraction, fmtRatio, octaveReduce, wolfBetween, tooComplex, loadPiece, level2Targets, makeLevel1, makeLevel2, heldTogether,
 } from '../src/quiz.js'
 
 assert.deepEqual(toFraction(40 / 27), [40, 27])
 assert.equal(fmtRatio(9 / 8 / 2), '9/16')
 assert.equal(fmtRatio(3), '3')
+assert.equal(octaveReduce(0), 0) // 休止符，以前会死循环
 
 // C 大调里 F = 4/3、A = 5/3。D 写成 10/9 时和 A 是纯五度 3/2；写成 9/8 时是 40/27，窄一个音差
 assert.equal(wolfBetween(10 / 9, 5 / 3), null)
