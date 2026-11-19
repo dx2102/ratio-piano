@@ -179,10 +179,12 @@ export function level2Targets(piece) {
   return piece.notes.filter((n) => groupOf(n.ratio) && overlapping(piece.notes, n).length > 0)
 }
 
+// 先随机挑曲子再挑音：直接从所有音里挑的话，音最多的 C 小调前奏曲会占一大半题目
 export function makeLevel2(pieces, rnd = Math.random) {
-  const pool = pieces.flatMap((pc) => level2Targets(pc).map((n) => [pc, n]))
+  const pool = pieces.map((pc) => [pc, level2Targets(pc)]).filter(([, ts]) => ts.length)
   if (!pool.length) return null
-  const [pc, target] = pick(pool, rnd)
+  const [pc, targets] = pick(pool, rnd)
+  const target = pick(targets, rnd)
   const octave = target.ratio / octaveReduce(target.ratio)
   const cands = shuffle(groupOf(target.ratio), rnd).map((g) => {
     const ratio = g * octave
@@ -206,5 +208,7 @@ export function makeLevel2(pieces, rnd = Math.random) {
     clip: [t0, tTarget + target.dur + 2.5],
     targetAt: tTarget - t0,
     options: cands,
+    // 有同时按着的音就只拿同按的狼音程判对错；没有（比如一个声部的分解和弦）就拿余音判
+    byHeld: overlapping(pc.notes, target).some((n) => heldTogether(n, target)),
   }
 }

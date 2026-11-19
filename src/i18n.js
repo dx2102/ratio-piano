@@ -77,8 +77,10 @@ const ZH = {
   'wider': '宽',
   'your choice': '你的选择',
   'chosen in my transcription': '转写里选的',
-  'The candidates do not differ in wolf intervals with held notes, so this question is not scored.':
-    '几个候选和同时按着的音的狼音程情况一样，这题不计分。',
+  'Wolf with a note still ringing: ': '和还在响的音构成狼音程：',
+  'No wolf with the notes still ringing': '和还在响的音没有狼音程',
+  'The candidates do not differ in wolf intervals, so this question is not scored.':
+    '几个候选的狼音程情况一样，这题不计分。',
 }
 
 let lang = 'zh'

@@ -90,12 +90,13 @@ async function next() {
   }
 }
 
-// 第二级判对错只看“同按”的狼音程；几个候选在这点上没区别时不计分
-function heldWolves(o) {
-  return o.wolves.filter((w) => w.held)
+// 第二级判对错：目标音有同时按着的音时只看“同按”的狼音程，余音的只作参考；
+// 没有同按的音（一个声部的分解和弦）时看余音。几个候选在这点上没区别时不计分
+function gradedWolves(o) {
+  return q.byHeld ? o.wolves.filter((w) => w.held) : o.wolves
 }
 function level2Gradable() {
-  const clean = q.options.map((o) => heldWolves(o).length === 0)
+  const clean = q.options.map((o) => gradedWolves(o).length === 0)
   return clean.some((c) => c) && clean.some((c) => !c)
 }
 
@@ -108,7 +109,7 @@ function answer(i) {
     if (i === q.answer) s[0]++
   } else if (level2Gradable()) {
     s[1]++
-    if (heldWolves(q.options[i]).length === 0) s[0]++
+    if (gradedWolves(q.options[i]).length === 0) s[0]++
   }
   draw()
 }
@@ -156,11 +157,12 @@ function drawLevel2(box) {
     row.append(pickBtn)
     if (chosen != null) {
       const info = el('div', 'text-sm leading-6')
-      const held = heldWolves(o)
-      const ring = o.wolves.filter((w) => !w.held)
-      info.append(el('div', held.length ? 'text-red-600' : 'text-green-700',
-        held.length ? '✗ ' + t('Wolf with a note held at the same time: ') + held.map(wolfText).join('; ')
-          : '✓ ' + t('No wolf with the notes held at the same time')))
+      const graded = gradedWolves(o)
+      const ring = q.byHeld ? o.wolves.filter((w) => !w.held) : []
+      const bad = q.byHeld ? t('Wolf with a note held at the same time: ') : t('Wolf with a note still ringing: ')
+      const good = q.byHeld ? t('No wolf with the notes held at the same time') : t('No wolf with the notes still ringing')
+      info.append(el('div', graded.length ? 'text-red-600' : 'text-green-700',
+        graded.length ? '✗ ' + bad + graded.map(wolfText).join('; ') : '✓ ' + good))
       if (ring.length) {
         info.append(el('div', 'text-gray-500', t('With notes still ringing (reference only): ') + ring.map(wolfText).join('; ')))
       }
@@ -173,7 +175,7 @@ function drawLevel2(box) {
     box.append(row)
   }
   if (chosen != null && !graded) {
-    box.append(el('p', 'text-sm text-gray-500', t('The candidates do not differ in wolf intervals with held notes, so this question is not scored.')))
+    box.append(el('p', 'text-sm text-gray-500', t('The candidates do not differ in wolf intervals, so this question is not scored.')))
   }
 }
 
