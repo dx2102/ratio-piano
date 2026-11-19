@@ -57,8 +57,8 @@ const ZH = {
   'with {a}: {iv}': '和 {a} 成 {iv}',
   ' ({c} cents {dir} than {p})': '（比 {p} {dir} {c} 音分）',
   'The candidates do not differ in complex ratios, so this question is not scored.': '几个候选在“太复杂的比例”上没有区别，这题不计分。',
-  'After you choose, each candidate shows the ratios it forms with nearby notes that are too complex: moved into one octave as n/d, n × d is over {k}. Wolf intervals such as 40/27 are one kind of these.':
-    '选完后，每个候选会列出它和附近的音构成的太复杂的比例：移到一个八度里写成最简分数 n/d，n × d 超过 {k}。40/27 这样的狼音程是其中一种。',
+  'After you choose, each candidate shows the ratios it forms with nearby notes that are too complex: written as p/q in lowest terms, p × q is over {k}. Wolf intervals such as 40/27 are one kind of these.':
+    '选完后，每个候选会列出它和附近的音构成的太复杂的比例：写成最简分数 p/q，p × q 超过 {k}。40/27 这样的狼音程是其中一种。',
   'Examples': '示例',
   'New folder': '新建文件夹',
   'New folder…': '新建文件夹…',

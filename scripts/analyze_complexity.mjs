@@ -2,8 +2,8 @@
 // 用来检查“换成 10/9 能消掉狼音程，但别的音程变复杂”这种情况有没有、有多少。
 // 用法：node scripts/analyze_complexity.mjs > analysis/second-degree-complexity.md
 //
-// 简单程度：音程 n/d 去掉所有因子 2（八度不算复杂度）后，取 log2(n × d)，越小越简单（就是去掉 2 的 Tenney 高度）。
-// 例：3/2 → log2(3) = 1.58，6/5 → log2(15) = 3.91，32/27 → log2(27) = 4.75，40/27 → log2(135) = 7.08。
+// 简单程度：两个音的实际比例（不移八度，2 也算）化成最简分数 p/q，取 log2(p × q)，越小越简单（Tenney 高度）。
+// 和练习页、可视化判断“太复杂”用的是同一个 p × q。例：3/2 → 2.58，6/5 → 4.91，32/27 → 9.75，40/27 → 10.08。
 // 每个二级音和三类音比较：同按的音、余音（定义同 quiz.js）、旋律上前后相邻的音（同一声部的上一个和下一个音）。
 // 搭档本身也是二级音的不比：只改这一个 D、别的 D 不动的话，D 和 D 之间会多出一个 81/80，结论会偏向原来的选择。
 // 等于假设同一处的 D 一起改。两个声部 D 写得不一样的地方，analyze_second.mjs 的结果里能看到
@@ -15,13 +15,9 @@ const NINE = 9 / 8
 const TEN = 10 / 9
 const same = (a, b) => Math.abs(cents(a / b)) < 0.5
 
-function odd(n) {
-  while (n % 2 === 0) n /= 2
-  return n
-}
 export function complexity(x) {
-  const [n, d] = toFraction(x)
-  return Math.log2(odd(n) * odd(d))
+  const [p, q] = toFraction(x >= 1 ? x : 1 / x)
+  return Math.log2(p * q)
 }
 
 // 旋律上前后相邻的音：同一声部里开始时间紧挨着的上一个和下一个音（和弦的话取整个和弦）
@@ -84,7 +80,8 @@ for (const f of files) {
 
 const EPS = 1e-9
 const f1 = (x) => (x > 0 ? '+' : '') + x.toFixed(1)
-const pairText = (p) => `${p.kind} ${fmtRatio(p.ratio)}：${fmtRatio(octaveReduce(p.i9))}→${fmtRatio(octaveReduce(p.i10))}（${f1(p.d)}）${p.wolf9 ? '［9/8 狼］' : ''}${p.wolf10 ? '［10/9 狼］' : ''}`
+const up = (x) => (x >= 1 ? x : 1 / x)
+const pairText = (p) => `${p.kind} ${fmtRatio(p.ratio)}：${fmtRatio(up(p.i9))}→${fmtRatio(up(p.i10))}（${f1(p.d)}）${p.wolf9 ? '［9/8 狼］' : ''}${p.wolf10 ? '［10/9 狼］' : ''}`
 
 // 三个比较，各分几类
 for (const r of rows) {
@@ -102,10 +99,10 @@ for (const r of rows) {
 
 console.log('# 二级音写 9/8 还是 10/9：谁有狼音程、谁的比例更简单\n')
 console.log('由 scripts/analyze_complexity.mjs 生成。\n')
-console.log('- 复杂度：音程 n/d 去掉所有因子 2 后取 log2(n×d)，越小越简单。例：3/2 是 1.6，5/4 是 2.3，6/5 是 3.9，32/27 是 4.8，40/27 是 7.1。')
+console.log('- 复杂度：两个音的实际比例（不移八度）写成最简分数 p/q，取 log2(p×q)，越小越简单。例：3/2 是 2.6，5/4 是 4.3，6/5 是 4.9，32/27 是 9.8，40/27 是 10.1。')
 console.log('- 附近的音：同按（乐谱时值重叠）、余音（前面的音还剩 1/4 以上响度）、旋律（同一声部紧挨着的前后两个音）。附近的音本身也是二级音的不比，等于假设同一处的 D 一起改。')
 console.log('- 狼音程：只含 2、3、5 的音程，离纯音程（1、6/5、5/4、4/3、3/2、8/5、5/3、2）不到 30 音分又不相等。旋律音程不查狼。')
-console.log('- Δ = 写成 10/9 的复杂度 − 写成 9/8 的复杂度，负数表示 10/9 更简单。')
+console.log('- Δ = 写成 10/9 的复杂度 − 写成 9/8 的复杂度，负数表示 10/9 更简单。表里的音程都是实际比例（大的除以小的）。')
 console.log('- “前后 2 秒的 D”：附近别的二级音写成 9/8 和 10/9 的个数。上面的比较没算它们；如果这里换了写法而前后的 D 没换，同一个音会在和弦交替时移动一个音差（81/80）。\n')
 
 const doms = ['10/9 对每个音都不更复杂', '互有胜负', '9/8 对每个音都不更复杂', '没有可比的音']
@@ -161,3 +158,14 @@ table('三、写成 9/8 和附近每个音的比例都不更复杂（换成 10/9
 table('四、其余互有胜负的（10/9 消不掉狼，或者两边都没狼）', '⚠️：转写里选的不是合计更简单的那个。',
   rows.filter((r) => r.dom === '互有胜负' && !r.pairs.some((p) => p.wolf9 && !p.wolf10)),
   (r) => r.simpler !== '一样' && r.simpler !== r.chose)
+
+// 用“合计更简单的那个”去猜转写里的选择，看能猜对多少
+console.log('\n## 用合计复杂度预测转写里的选择\n')
+console.log('| 曲子 | 猜对 | 猜错 | 两种一样 |')
+console.log('|---|---|---|---|')
+for (const p of [...new Set(rows.map((r) => r.piece)), '合计']) {
+  const rs = p === '合计' ? rows : rows.filter((r) => r.piece === p)
+  const ok = rs.filter((r) => r.simpler === r.chose).length
+  const tie = rs.filter((r) => r.simpler === '一样').length
+  console.log(`| ${p} | ${ok} | ${rs.length - ok - tie} | ${tie} |`)
+}

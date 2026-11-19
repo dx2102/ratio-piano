@@ -161,7 +161,7 @@ function drawLevel2(box) {
     p: tg.part + 1, s: fmtSec(q.targetAt),
   })))
   box.append(el('p', 'mb-3 text-sm text-gray-500', t('Ratios are relative to the tonic and moved into one octave. Every candidate is played in the same excerpt; only that one note changes.')))
-  box.append(el('p', 'mb-3 text-sm text-gray-500', t('After you choose, each candidate shows the ratios it forms with nearby notes that are too complex: moved into one octave as n/d, n × d is over {k}. Wolf intervals such as 40/27 are one kind of these.', { k: COMPLEX_LIMIT })))
+  box.append(el('p', 'mb-3 text-sm text-gray-500', t('After you choose, each candidate shows the ratios it forms with nearby notes that are too complex: written as p/q in lowest terms, p × q is over {k}. Wolf intervals such as 40/27 are one kind of these.', { k: COMPLEX_LIMIT })))
   const graded = level2Gradable()
   for (let i = 0; i < q.options.length; i++) {
     const o = q.options[i]

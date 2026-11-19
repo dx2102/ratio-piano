@@ -94,16 +94,18 @@ export function wolvesFor(notes, target, ratio) {
 
 // ---------- 太复杂的比例 ----------
 
-// 音程有多复杂：移到一个八度里（[1, 2)），化成最简分数 n/d，看 n × d。超过 COMPLEX_LIMIT 就算太复杂。
-// 5-limit 里常用的纯音程都不超过 240（16/15），狼音程远远超过（27/16 是 432，40/27 是 1080，81/80 是 6480），
-// 所以狼音程只是“太复杂”的一种。300 这条线是按这个间隔定的，不是哪里查来的标准
+// 音程有多复杂：两个音的实际比例（不移八度，2 也是比例的一部分）化成最简分数 p/q，看 p × q。
+// 超过 COMPLEX_LIMIT 就算太复杂。常用的纯音程大多不超过 240（16/15），狼音程大多远远超过
+// （27/16 是 432，40/27 是 1080，81/80 是 6480），所以狼音程只是“太复杂”的一种。
+// 例外：两个音隔得远时，狼音程会被乘进来的 2 约小，比如狼四度 27/20 高两个八度是 27/5，只有 135，不会被标出来。
+// 可视化只标相邻两个音，这种隔得远的一对本来就很少显示。300 这条线是按 5 首示例的统计定的，不是哪里查来的标准
 export const COMPLEX_LIMIT = 300
 
 export function tooComplex(r1, r2) {
-  const interval = octaveReduce(Math.max(r1, r2) / Math.min(r1, r2))
-  const [n, d] = toFraction(interval)
-  if (n * d <= COMPLEX_LIMIT) return null
-  return { interval, nd: n * d, wolf: wolfBetween(r1, r2) } // wolf：离某个纯音程不到 30 音分时，附上差多少
+  const interval = Math.max(r1, r2) / Math.min(r1, r2)
+  const [p, q] = toFraction(interval)
+  if (p * q <= COMPLEX_LIMIT) return null
+  return { interval, nd: p * q, wolf: wolfBetween(r1, r2) } // wolf：离某个纯音程不到 30 音分时，附上差多少
 }
 
 // 假设 target 改成比例 ratio，列出它和同时发声的音之间太复杂的比例，同一个音高只算一次；held 的意思同 wolvesFor

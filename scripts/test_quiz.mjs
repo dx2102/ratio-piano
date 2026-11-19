@@ -27,12 +27,15 @@ for (const [a, b] of [[1, 5 / 4], [5 / 4, 3 / 2], [1, 2], [2 / 3, 3 / 2], [9 / 8
 }
 console.log('狼音程判断：通过')
 
-// 太复杂的比例：常用纯音程都不算，狼音程和三全音 45/32 算；狼音程附带离纯音程多远
+// 太复杂的比例（实际比例的 p × q）：常用纯音程都不算，狼音程和三全音 45/32 算；狼音程附带离纯音程多远。
+// 隔两个八度的狼四度 27/5 只有 135，不算（已知的例外，见 quiz.js）
 for (const x of [3 / 2, 5 / 4, 6 / 5, 9 / 8, 10 / 9, 15 / 8, 16 / 15, 7 / 4, 7 / 5, 2]) assert.equal(tooComplex(1, x), null, fmtRatio(x))
 assert.equal(fmtRatio(tooComplex(9 / 8, 5 / 3).interval), '40/27')
 assert.equal(tooComplex(9 / 8, 5 / 3).wolf.pure, 3 / 2)
 assert.equal(tooComplex(1, 45 / 32).wolf, null)
 assert.equal(tooComplex(1, 81 / 80).nd, 6480)
+assert.equal(fmtRatio(tooComplex(9 / 16, 5 / 3).interval), '80/27') // 实际比例，不移八度
+assert.equal(tooComplex(5 / 9, 3), null)
 console.log('复杂比例判断：通过')
 
 // 曲中切换律制：{ edo: 12 } 之后取整，{ edo: null } 切回纯律，只管所在声部；forceTuning 去掉标记
