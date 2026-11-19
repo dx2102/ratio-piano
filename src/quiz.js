@@ -60,10 +60,19 @@ export function wolfBetween(r1, r2) {
   return null
 }
 
+// 判断重叠时的容差（秒）。音符开头取整到采样点，会比乐谱上的时间早不到 1/44100 秒，
+// 容差太小的话，前一个音刚好结束也会被算成重叠
+const EPS = 1e-3
+
 // 和 target 同时发声的音：两个音的“听得见”的时间段有重叠，并且不是它自己。
 // 时间段 [t0, t1] 由 loadPiece 算好：分解和弦里前面的音还在响，所以不能只看乐谱上的时值
 export function overlapping(notes, target) {
-  return notes.filter((n) => n !== target && n.t0 < target.t1 - 1e-6 && n.t1 > target.t0 + 1e-6)
+  return notes.filter((n) => n !== target && n.t0 < target.t1 - EPS && n.t1 > target.t0 + EPS)
+}
+
+// 两个音在乐谱时值上就重叠（同时按着），不算余音
+export function heldTogether(a, b) {
+  return a.t0 < b.t0 + b.dur - EPS && a.t0 + a.dur > b.t0 + EPS
 }
 
 // 假设 target 改成比例 ratio，列出它和同时发声的音构成的狼音程，同一个音高只算一次。
@@ -74,7 +83,7 @@ export function wolvesFor(notes, target, ratio) {
   for (const n of overlapping(notes, target)) {
     const w = wolfBetween(ratio, n.ratio)
     if (!w) continue
-    const held = n.t0 < target.t0 + target.dur - 1e-6 && n.t0 + n.dur > target.t0 + 1e-6
+    const held = heldTogether(n, target)
     const key = fmtRatio(n.ratio)
     const old = byPitch.get(key)
     if (!old || (held && !old.held)) byPitch.set(key, { ...w, with: n.ratio, held })

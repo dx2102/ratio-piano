@@ -1,0 +1,163 @@
+// 对每个写成 9/8 或 10/9 的二级音，比较两种写法：谁有狼音程、谁和附近的音合计更简单、有没有谁对附近每个音都不更复杂。
+// 用来检查“换成 10/9 能消掉狼音程，但别的音程变复杂”这种情况有没有、有多少。
+// 用法：node scripts/analyze_complexity.mjs > analysis/second-degree-complexity.md
+//
+// 简单程度：音程 n/d 去掉所有因子 2（八度不算复杂度）后，取 log2(n × d)，越小越简单（就是去掉 2 的 Tenney 高度）。
+// 例：3/2 → log2(3) = 1.58，6/5 → log2(15) = 3.91，32/27 → log2(27) = 4.75，40/27 → log2(135) = 7.08。
+// 每个二级音和三类音比较：同按的音、余音（定义同 quiz.js）、旋律上前后相邻的音（同一声部的上一个和下一个音）。
+// 搭档本身也是二级音的不比：只改这一个 D、别的 D 不动的话，D 和 D 之间会多出一个 81/80，结论会偏向原来的选择。
+// 等于假设同一处的 D 一起改。两个声部 D 写得不一样的地方，analyze_second.mjs 的结果里能看到
+import { readFileSync, readdirSync } from 'node:fs'
+import { songLocations } from '../src/engine.js'
+import { loadPiece, overlapping, heldTogether, wolfBetween, octaveReduce, cents, fmtRatio, toFraction } from '../src/quiz.js'
+
+const NINE = 9 / 8
+const TEN = 10 / 9
+const same = (a, b) => Math.abs(cents(a / b)) < 0.5
+
+function odd(n) {
+  while (n % 2 === 0) n /= 2
+  return n
+}
+export function complexity(x) {
+  const [n, d] = toFraction(x)
+  return Math.log2(odd(n) * odd(d))
+}
+
+// 旋律上前后相邻的音：同一声部里开始时间紧挨着的上一个和下一个音（和弦的话取整个和弦）
+function neighbors(pc, n) {
+  const mine = pc.notes.filter((m) => m.part === n.part && m.item !== n.item)
+  const prevT = Math.max(...mine.filter((m) => m.t0 < n.t0 - 1e-6).map((m) => m.t0))
+  const nextT = Math.min(...mine.filter((m) => m.t0 > n.t0 + 1e-6).map((m) => m.t0))
+  return mine.filter((m) => m.t0 === prevT || m.t0 === nextT)
+}
+
+const dir = new URL('../src/scores/', import.meta.url)
+const files = readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'twinkle_template.js')
+const rows = []
+for (const f of files) {
+  const code = readFileSync(new URL(f, dir), 'utf8')
+  const pc = loadPiece({ id: f.slice(0, -3), code })
+  const locs = songLocations(code)
+  for (const n of pc.notes) {
+    const r = octaveReduce(n.ratio)
+    if (!same(r, NINE) && !same(r, TEN)) continue
+    const oct = n.ratio / r
+    const ov = overlapping(pc.notes, n)
+    // 同一个音高只算一次；同按优先于余音
+    const partners = new Map()
+    const isSecond = (m) => same(octaveReduce(m.ratio), NINE) || same(octaveReduce(m.ratio), TEN)
+    for (const m of ov) {
+      if (isSecond(m)) continue
+      const key = fmtRatio(m.ratio)
+      const kind = heldTogether(m, n) ? '同按' : '余音'
+      if (!partners.has(key) || kind === '同按') partners.set(key, { ratio: m.ratio, kind })
+    }
+    for (const m of neighbors(pc, n)) {
+      if (isSecond(m)) continue
+      const key = fmtRatio(m.ratio)
+      if (!partners.has(key)) partners.set(key, { ratio: m.ratio, kind: '旋律' })
+    }
+    const pairs = [...partners.values()].map((p) => {
+      const i9 = NINE * oct / p.ratio
+      const i10 = TEN * oct / p.ratio
+      return {
+        ...p, i9, i10,
+        d: complexity(i10) - complexity(i9), // 正数：换成 10/9 后这个音程变复杂
+        wolf9: p.kind !== '旋律' && !!wolfBetween(NINE * oct, p.ratio),
+        wolf10: p.kind !== '旋律' && !!wolfBetween(TEN * oct, p.ratio),
+      }
+    })
+    // 前后 2 秒内别的二级音各写成什么：上面比较时没算它们，但换写法会让同一个 D 在和弦交替时移动一个音差
+    const nearD = pc.notes.filter((m) => m !== n && isSecond(m) && Math.abs(m.t0 - n.t0) <= 2)
+    const near9 = nearD.filter((m) => same(octaveReduce(m.ratio), NINE)).length
+    const near10 = nearD.length - near9
+    const sum = (k) => pairs.filter((p) => p.kind === k).reduce((s, p) => s + p.d, 0)
+    const r0 = locs?.[n.part]?.[n.item]
+    rows.push({
+      piece: pc.demo.id, line: r0 ? code.slice(0, r0[0]).split('\n').length : '?',
+      t: n.t0, part: n.part + 1, written: fmtRatio(n.ratio), chose: same(r, NINE) ? '9/8' : '10/9',
+      pairs, near9, near10, dHeld: sum('同按'), dRing: sum('余音'), dMel: sum('旋律'),
+    })
+  }
+}
+
+const EPS = 1e-9
+const f1 = (x) => (x > 0 ? '+' : '') + x.toFixed(1)
+const pairText = (p) => `${p.kind} ${fmtRatio(p.ratio)}：${fmtRatio(octaveReduce(p.i9))}→${fmtRatio(octaveReduce(p.i10))}（${f1(p.d)}）${p.wolf9 ? '［9/8 狼］' : ''}${p.wolf10 ? '［10/9 狼］' : ''}`
+
+// 三个比较，各分几类
+for (const r of rows) {
+  const ds = r.pairs.map((p) => p.d)
+  r.dom = !ds.some((d) => Math.abs(d) > EPS) ? '没有可比的音'
+    : ds.every((d) => d <= EPS) ? '10/9 对每个音都不更复杂'
+    : ds.every((d) => d >= -EPS) ? '9/8 对每个音都不更复杂'
+    : '互有胜负'
+  const n9 = r.pairs.filter((p) => p.wolf9).length
+  const n10 = r.pairs.filter((p) => p.wolf10).length
+  r.wolf = n9 && !n10 ? '只有 9/8 有狼' : n10 && !n9 ? '只有 10/9 有狼' : n9 ? '都有狼' : '都没有狼'
+  r.total = r.dHeld + r.dRing + r.dMel
+  r.simpler = r.total < -EPS ? '10/9' : r.total > EPS ? '9/8' : '一样'
+}
+
+console.log('# 二级音写 9/8 还是 10/9：谁有狼音程、谁的比例更简单\n')
+console.log('由 scripts/analyze_complexity.mjs 生成。\n')
+console.log('- 复杂度：音程 n/d 去掉所有因子 2 后取 log2(n×d)，越小越简单。例：3/2 是 1.6，5/4 是 2.3，6/5 是 3.9，32/27 是 4.8，40/27 是 7.1。')
+console.log('- 附近的音：同按（乐谱时值重叠）、余音（前面的音还剩 1/4 以上响度）、旋律（同一声部紧挨着的前后两个音）。附近的音本身也是二级音的不比，等于假设同一处的 D 一起改。')
+console.log('- 狼音程：只含 2、3、5 的音程，离纯音程（1、6/5、5/4、4/3、3/2、8/5、5/3、2）不到 30 音分又不相等。旋律音程不查狼。')
+console.log('- Δ = 写成 10/9 的复杂度 − 写成 9/8 的复杂度，负数表示 10/9 更简单。')
+console.log('- “前后 2 秒的 D”：附近别的二级音写成 9/8 和 10/9 的个数。上面的比较没算它们；如果这里换了写法而前后的 D 没换，同一个音会在和弦交替时移动一个音差（81/80）。\n')
+
+const doms = ['10/9 对每个音都不更复杂', '互有胜负', '9/8 对每个音都不更复杂', '没有可比的音']
+const wolves = ['只有 9/8 有狼', '都有狼', '都没有狼', '只有 10/9 有狼']
+console.log('## 总表（全部曲子）\n')
+console.log(`二级音一共 ${rows.length} 个。\n`)
+console.log('| 谁对每个音都不更复杂 | 谁有狼 | 个数 | 合计 10/9 更简单 | 合计 9/8 更简单 | 转写选 9/8 | 转写选 10/9 |')
+console.log('|---|---|---|---|---|---|---|')
+for (const d of doms) for (const w of wolves) {
+  const rs = rows.filter((r) => r.dom === d && r.wolf === w)
+  if (!rs.length) continue
+  const c = (f) => rs.filter(f).length
+  console.log(`| ${d} | ${w} | ${rs.length} | ${c((r) => r.simpler === '10/9')} | ${c((r) => r.simpler === '9/8')} | ${c((r) => r.chose === '9/8')} | ${c((r) => r.chose === '10/9')} |`)
+}
+
+console.log('\n## 分曲子\n')
+console.log('| 曲子 | 10/9 对每个音都不更复杂（选 9/8 / 选 10/9） | 互有胜负 | 9/8 对每个音都不更复杂 | 没有可比的音 |')
+console.log('|---|---|---|---|---|')
+for (const p of [...new Set(rows.map((r) => r.piece))]) {
+  const cell = (d) => {
+    const rs = rows.filter((r) => r.piece === p && r.dom === d)
+    return `${rs.filter((r) => r.chose === '9/8').length} / ${rs.filter((r) => r.chose === '10/9').length}`
+  }
+  console.log(`| ${p} | ${doms.map(cell).join(' | ')} |`)
+}
+
+// 明细：同一首、同一行、同一声部、同一组附近的音合并成一条；mark 返回 true 的行加 ⚠️
+function table(title, note, rs, mark) {
+  console.log(`\n## ${title}\n`)
+  if (note) console.log(note + '\n')
+  if (!rs.length) {
+    console.log('（没有）')
+    return
+  }
+  console.log('| 曲子 | 行 | 时间 | 声部 | 原文 | 前后 2 秒的 D（9/8 / 10/9） | 谁有狼 | Δ合计 | 附近各音：9/8 时的音程→10/9 时的音程（Δ） |')
+  console.log('|---|---|---|---|---|---|---|---|---|')
+  const seen = new Set()
+  for (const r of rs) {
+    const key = [r.piece, r.line, r.part, r.written, r.pairs.map((p) => p.kind + fmtRatio(p.ratio)).join()].join('|')
+    if (seen.has(key)) continue
+    seen.add(key)
+    console.log(`| ${r.piece} | ${r.line} | ${r.t.toFixed(1)}s | ${r.part} | ${r.written}${mark(r) ? ' ⚠️' : ''} | ${r.near9} / ${r.near10} | ${r.wolf} | ${f1(r.total)} | ${r.pairs.map(pairText).join('；')} |`)
+  }
+}
+table('一、换成 10/9 后，和附近每个音的比例都不更复杂', '⚠️：转写里选的是 9/8。',
+  rows.filter((r) => r.dom === doms[0]), (r) => r.chose === '9/8')
+table('二、换成 10/9 能消掉狼音程，但有别的音程变复杂', '先列合计 10/9 更简单的，再列合计 9/8 更简单的。⚠️：转写里选的不是合计更简单的那个。',
+  rows.filter((r) => r.dom === '互有胜负' && r.pairs.some((p) => p.wolf9 && !p.wolf10))
+    .sort((a, b) => a.total - b.total),
+  (r) => r.simpler !== '一样' && r.simpler !== r.chose)
+table('三、写成 9/8 和附近每个音的比例都不更复杂（换成 10/9 只会变差）', '⚠️：转写里选的是 10/9。',
+  rows.filter((r) => r.dom === doms[2]), (r) => r.chose === '10/9')
+table('四、其余互有胜负的（10/9 消不掉狼，或者两边都没狼）', '⚠️：转写里选的不是合计更简单的那个。',
+  rows.filter((r) => r.dom === '互有胜负' && !r.pairs.some((p) => p.wolf9 && !p.wolf10)),
+  (r) => r.simpler !== '一样' && r.simpler !== r.chose)

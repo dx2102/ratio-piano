@@ -4,7 +4,7 @@
 // 行号来自 songLocations，只在乐谱里没有律制切换标记时准确（现有的曲子都没有）
 import { readFileSync, readdirSync } from 'node:fs'
 import { songLocations, SR } from '../src/engine.js'
-import { loadPiece, wolvesFor, overlapping, octaveReduce, cents, fmtRatio } from '../src/quiz.js'
+import { loadPiece, wolvesFor, overlapping, heldTogether, octaveReduce, cents, fmtRatio } from '../src/quiz.js'
 
 const NINE = 9 / 8
 const TEN = 10 / 9
@@ -38,7 +38,7 @@ for (const f of files) {
     else if (!h9 && !h10) verdict = '同按上分不出'
     else verdict = '两种都和同按的音有狼'
     const heldWith = overlapping(pc.notes, n)
-      .filter((m) => m.t0 < n.t0 + n.dur - 1e-6 && m.t0 + m.dur > n.t0 + 1e-6)
+      .filter((m) => heldTogether(m, n))
       .map((m) => fmtRatio(m.ratio))
     rows.push({
       piece: pc.demo.id, line: lineOf(n), t: n.t0, part: n.part + 1,
