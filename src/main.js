@@ -441,15 +441,20 @@ async function exportName() {
   return (name || t('Untitled')).replace(/[/\\:*?"<>|]/g, '-')
 }
 
+// 等正在进行的渲染（比如鼠标移到顶栏触发的）结束，代码改过就重新渲染。成功返回 true
+async function ensureRendered() {
+  while (rendering) await new Promise((r) => setTimeout(r, 50))
+  if (dirty || !lastRender) await doRender()
+  return !dirty && lastRender != null
+}
+
 async function doExport(kind) {
   if (exporting) return
   exporting = true
   const btns = document.querySelectorAll('#export-btns button')
   for (const b of btns) b.disabled = true
   try {
-    while (rendering) await new Promise((r) => setTimeout(r, 50))
-    if (dirty || !lastRender) await doRender()
-    if (dirty || !lastRender) return
+    if (!(await ensureRendered())) return
     const name = await exportName()
     const midi = { midi: ['bend', ''], mpe: ['mpe', ' (MPE)'], mts: ['mts', ' (MTS)'], '12edo': ['12edo', ' (12edo)'] }[kind]
     if (midi) download(encodeMidi(lastRender.notes, lastRender.beat, midi[0]), name + midi[1] + '.mid')
@@ -528,8 +533,7 @@ $('btn-practice').onpointerdown = (e) => {
 const openVis = initVis($('vis'), { getRender: () => lastRender, player, onToggle: togglePlay })
 $('btn-vis').onpointerdown = async (e) => {
   if (e.button !== 0) return
-  if (dirty || !lastRender) await doRender()
-  openVis()
+  if (await ensureRendered()) openVis()
 }
 
 initWave($('wave'), $('wavebox'))

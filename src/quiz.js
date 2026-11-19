@@ -93,18 +93,21 @@ export function wolvesFor(notes, target, ratio) {
 
 // ---------- 曲子 ----------
 
-// 预处理一首示例：跑一遍乐谱代码，拿到变量和音符表。
-// 每个音算出听得见的时间段 [t0, t1]：至少是乐谱上的时值；之后按 decay_per_second 衰减，
-// 响度还剩开头的 1/4 以上都算在响（不超过引擎实际渲染的长度）。
-// 乐谱里的律制切换标记一开始就去掉，整首按纯律：去掉标记后 item 的编号会变，后面换音要和这里用同一份 song
-export function loadPiece(demo) {
-  const vars = forceTuning(runUserCode(demo.code), null)
-  const decay = vars.decay_per_second ?? 0.02
-  const ring = decay < 1 ? Math.log(0.25) / Math.log(decay) : Infinity
-  const notes = planScore(vars).map((n) => {
+// 给每个音算出听得见的时间段 [t0, t1]（秒）：至少是乐谱上的时值；之后按 decay_per_second 衰减，
+// 响度还剩开头的 1/4 以上都算在响（不超过引擎实际渲染的长度）。可视化也用它
+export function withAudibleSpan(notes, decayPerSec = 0.02) {
+  const ring = decayPerSec < 1 ? Math.log(0.25) / Math.log(decayPerSec) : Infinity
+  return notes.map((n) => {
     const t0 = n.start / SR
     return { ...n, t0, t1: t0 + Math.max(n.dur, Math.min(n.nSamp / SR, ring)) }
   })
+}
+
+// 预处理一首示例：跑一遍乐谱代码，拿到变量和音符表。
+// 乐谱里的律制切换标记一开始就去掉，整首按纯律：去掉标记后 item 的编号会变，后面换音要和这里用同一份 song
+export function loadPiece(demo) {
+  const vars = forceTuning(runUserCode(demo.code), null)
+  const notes = withAudibleSpan(planScore(vars), vars.decay_per_second ?? 0.02)
   let end = 0
   for (const n of notes) end = Math.max(end, n.t0 + n.dur)
   return { demo, vars, notes, end }
