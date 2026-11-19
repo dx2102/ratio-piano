@@ -16,5 +16,5 @@ export const DEMOS = [
   demo('bach_cmajor', 'Bach Prelude in C major (just intonation)', bachCMajor),
   demo('zelda_lullaby', "Zelda's Lullaby (just intonation)", zeldaLullaby),
   demo('wet_hands', 'Minecraft: Wet Hands (just intonation)', wetHands),
-  demo('cerebrawl', 'Plants vs. Zombies: Cerebrawl (just intonation)', cerebrawl),
+  demo('cerebrawl', 'Cerebrawl - PvZ', cerebrawl),
 ]

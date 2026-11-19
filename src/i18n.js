@@ -36,7 +36,6 @@ const ZH = {
   'Bach Prelude in C major (just intonation)': '巴赫 C 大调前奏曲（纯律）',
   "Zelda's Lullaby (just intonation)": '塞尔达摇篮曲（纯律）',
   'Minecraft: Wet Hands (just intonation)': '我的世界 Wet Hands（纯律）',
-  'Plants vs. Zombies: Cerebrawl (just intonation)': '植物大战僵尸 Cerebrawl（纯律）',
   'Delete "{name}"?': '删除「{name}」？',
   'New name:': '新名字：',
   'Line {n}: ': '第 {n} 行：',
