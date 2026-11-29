@@ -123,15 +123,19 @@ function draw() {
   c.font = `bold ${Math.round(14 * dpr)}px ui-monospace, Menlo, monospace`
   c.textBaseline = 'middle'
   const gap = 18 * dpr
+  // 按平均律取整的音（乐谱里开了 edo）实际不是写下的比例：前面加 ~，也不按纯律判断太复杂
+  const tempered = (n) => n.edo != null
   // 左边：每个音相对主音的比例
   const ly = spread(ss.map((s) => yOf(s.n.y)), gap, H)
-  ss.forEach((s, i) => label(c, fmtRatio(s.n.ratio), px - 10 * dpr, ly[i], 'right', s.held ? '#111827' : '#6b7280', dpr))
+  ss.forEach((s, i) => label(c, (tempered(s.n) ? '~' : '') + fmtRatio(s.n.ratio), px - 10 * dpr, ly[i], 'right', s.held ? '#111827' : '#6b7280', dpr))
   // 右边：相邻两个音的比例，写在两音中间；太复杂的用红色
   const pairs = []
   for (let i = 1; i < ss.length; i++) pairs.push([ss[i].n, ss[i - 1].n])
   const ry = spread(pairs.map(([a, b]) => (yOf(a.y) + yOf(b.y)) / 2), gap, H)
   pairs.forEach(([a, b], i) => {
-    label(c, fmtRatio(b.ratio / a.ratio), px + 10 * dpr, ry[i], 'left', tooComplex(a.ratio, b.ratio) ? '#dc2626' : '#111827', dpr)
+    const tp = tempered(a) || tempered(b)
+    const red = !tp && tooComplex(a.ratio, b.ratio)
+    label(c, (tp ? '~' : '') + fmtRatio(b.ratio / a.ratio), px + 10 * dpr, ry[i], 'left', red ? '#dc2626' : '#111827', dpr)
   })
   c.textAlign = 'left'
 }
@@ -217,6 +221,9 @@ export function initVis(rootEl, o) {
   })
   document.addEventListener('keydown', (e) => {
     if (root.style.display === 'none') return
+    // 练习页盖在上面时按键归练习页管，不然空格会放背后的整首曲子、Esc 会把两层一起关掉。
+    // 练习页的按键处理先执行，处理过的键会 preventDefault；它用 Esc 关掉自己之后，这里就看不出它开过，所以两个都要查
+    if (e.defaultPrevented || document.getElementById('practice')?.style.display !== 'none') return
     if (e.target === input) { // 在输入框里打字时空格不播放，Esc 只退出输入框
       if (e.key === 'Escape' || e.key === 'Enter') input.blur()
       return

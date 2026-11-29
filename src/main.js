@@ -115,10 +115,11 @@ async function saveCurrent() {
 
 function fmtAgo(tm) {
   const d = Date.now() - tm
+  const ago = (n, one, many) => t(n === 1 ? one : many, { n })
   if (d < 60e3) return t('just now')
-  if (d < 3600e3) return t('{n} min ago', { n: Math.floor(d / 60e3) })
-  if (d < 86400e3) return t('{n} h ago', { n: Math.floor(d / 3600e3) })
-  if (d < 7 * 86400e3) return t('{n} d ago', { n: Math.floor(d / 86400e3) })
+  if (d < 3600e3) return ago(Math.floor(d / 60e3), '1 minute ago', '{n} minutes ago')
+  if (d < 86400e3) return ago(Math.floor(d / 3600e3), '1 hour ago', '{n} hours ago')
+  if (d < 7 * 86400e3) return ago(Math.floor(d / 86400e3), '1 day ago', '{n} days ago')
   return new Date(tm).toLocaleDateString()
 }
 
@@ -208,13 +209,50 @@ function setStatus(text, err) {
   $('errbar').style.display = err ? 'flex' : 'none'
 }
 
+const PLAY = '▶︎'
+const PAUSE = '⏸︎'
 function syncPlayBtn() {
-  $('btn-play').textContent = player.isPlaying() ? '⏸︎' : '▶︎'
+  $('btn-play').textContent = player.isPlaying() ? PAUSE : PLAY
   $('btn-play').disabled = !player.hasAudio()
 }
 
-async function doRender() {
+// 乐谱代码在主线程里同步执行，写出死循环时标签页会卡死。执行前在 localStorage 里留个标记、跑完清掉；
+// 下次打开页面时标记还在，说明上次没跑完，就先不自动渲染（启动时和鼠标移到顶栏时），等用户手动渲染
+const RUN_FLAG = 'ratio-music-running'
+let autoRenderPaused = localStorage.getItem(RUN_FLAG) != null
+function runGuarded(code) {
+  localStorage.setItem(RUN_FLAG, '1')
+  try {
+    return runUserCode(code)
+  } finally {
+    localStorage.removeItem(RUN_FLAG)
+  }
+}
+
+// 乐谱里第 part 声部第 item 项在编辑器里的范围，找不到返回 null
+function itemRange(code, part, item) {
+  const locs = songLocations(code)
+  return (locs && locs[part] && locs[part][item]) || null
+}
+
+// 在编辑器里标出出错的范围并滚过去，返回错误所在的行号
+function markError(from, to, message) {
+  const doc = editor.state.doc
+  from = Math.min(from, doc.length)
+  to = Math.min(Math.max(to, from + 1), doc.length)
+  editor.dispatch(setDiagnostics(editor.state, [{ from, to, severity: 'error', message }]))
+  editor.dispatch({ selection: { anchor: from }, scrollIntoView: true })
+  return doc.lineAt(from).number
+}
+
+// auto 为 true 表示是自动触发的（启动时、鼠标移到顶栏），上次乐谱没跑完时不自动渲染
+async function doRender(auto = false) {
   if (rendering) return
+  if (auto && autoRenderPaused) {
+    setStatus('', t('The last render did not finish (an infinite loop in the score?), so auto-render is paused. Fix the code, then press Render.'))
+    return
+  }
+  autoRenderPaused = false
   rendering = true
   await saveCurrent()
   const code = getCode()
@@ -230,7 +268,7 @@ async function doRender() {
   }
   const t0 = performance.now()
   try {
-    const vars = runUserCode(code)
+    const vars = runGuarded(code)
     const { audio, notes, rests, beat, env } = await renderScore(vars)
     lastRender = { audio, notes, beat, env }
     playSchedule = []
@@ -255,21 +293,20 @@ async function doRender() {
     setStatus('✓ ' + ((performance.now() - t0) / 1000).toFixed(2) + 's')
   } catch (e) {
     const dt = ((performance.now() - t0) / 1000).toFixed(2)
+    const range = e?.part != null ? itemRange(code, e.part, e.item) : null
     if (e instanceof SyntaxError && typeof e.pos === 'number') {
-      const pos = Math.min(e.pos, editor.state.doc.length)
-      const ln = editor.state.doc.lineAt(pos)
-      const to = ln.to > ln.from ? ln.to : Math.min(ln.from + 1, editor.state.doc.length)
-      editor.dispatch(setDiagnostics(editor.state, [{
-        from: ln.from,
-        to,
-        severity: 'error',
-        message: e.message,
-      }]))
-      editor.dispatch({ selection: { anchor: pos }, scrollIntoView: true })
-      const line = e.loc ? t('Line {n}: ', { n: e.loc.line }) : ''
-      setStatus('✗ ' + dt + 's', line + t('syntax error ') + e.message)
+      // acorn 的消息末尾带“(行:列)”，行号已经写在前面了，去掉
+      const msg = e.message.replace(/\s*\(\d+:\d+\)$/, '')
+      const ln = editor.state.doc.lineAt(Math.min(e.pos, editor.state.doc.length))
+      const line = markError(ln.from, ln.to, msg)
+      editor.dispatch({ selection: { anchor: Math.min(e.pos, editor.state.doc.length) } })
+      setStatus('✗ ' + dt + 's', t('Syntax error on line {n}: ', { n: line }) + msg)
+    } else if (range) {
+      // 乐谱里某一项出错（engine.js 的 itemError）：标出那一项，提示行号
+      const line = markError(range[0], range[1], e.message)
+      setStatus('✗ ' + dt + 's', t('Line {n}: ', { n: line }) + e.message)
     } else {
-      setStatus('✗ ' + dt + 's', String(e.message || e))
+      setStatus('✗ ' + dt + 's', String(e?.message || e))
     }
   } finally {
     btn.disabled = false
@@ -277,7 +314,9 @@ async function doRender() {
   }
 }
 
-$('btn-render').onpointerdown = doRender
+$('btn-render').onpointerdown = (e) => {
+  if (e.button === 0) doRender()
+}
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault()
@@ -437,7 +476,7 @@ async function doExport(kind) {
   try {
     if (!(await ensureRendered())) return
     const name = await exportName()
-    const midi = { midi: ['bend', ''], mpe: ['mpe', ' (MPE)'], mts: ['mts', ' (MTS)'], '12edo': ['12edo', ' (12edo)'] }[kind]
+    const midi = { midi: ['bend', ''], mpe: ['mpe', ' (MPE)'], mts: ['mts', ' (MTS)'], '12edo': ['12edo', ' (12-TET)'] }[kind]
     if (midi) download(encodeMidi(lastRender.notes, lastRender.beat, midi[0]), name + midi[1] + '.mid')
     else if (kind === 'wav') download(encodeWav(lastRender.audio), name + '.wav')
     else download(await encodeMp3(lastRender.audio), name + '.mp3')
@@ -508,7 +547,7 @@ wavebox.addEventListener('pointercancel', () => {
   dragging = false
 })
 $('topbar').onmouseenter = () => {
-  if (dirty && settings.hoverRender && !rendering) doRender()
+  if (dirty && settings.hoverRender && !rendering) doRender(true)
 }
 
 function updateHighlight() {
@@ -538,7 +577,7 @@ function uiLoop() {
     draw(frac)
     const shown = dragging ? dragFrac * dur : player.getPos()
     $('time').textContent = fmtClock(shown) + ' / ' + fmtClock(dur)
-    if (!player.isPlaying() && $('btn-play').textContent !== '▶') syncPlayBtn()
+    if (!player.isPlaying() && $('btn-play').textContent !== PLAY) syncPlayBtn()
   }
   updateHighlight()
   requestAnimationFrame(uiLoop)
@@ -546,15 +585,19 @@ function uiLoop() {
 uiLoop()
 
 setWaveMode(settings.waveMode)
+// 自动保存要等 400 毫秒，关页面时浏览器不等异步的 saveCurrent 写完；切到后台（换标签页、手机切应用）时也存一次
 window.addEventListener('beforeunload', saveCurrent)
-
-init().then(() => {
-  window.__READY = true
-  doRender()
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveCurrent()
 })
 
-window.__render = doRender
-window.__schedule = () => playSchedule
-window.__getStatus = () => $('status').textContent + '|' + $('error').textContent
-window.__player = player
-window.__editor = editor
+init().then(() => doRender(true))
+
+// 调试用的接口只在开发模式（npx vite）里挂，打包出去的版本没有
+if (import.meta.env.DEV) {
+  window.__render = doRender
+  window.__schedule = () => playSchedule
+  window.__getStatus = () => $('status').textContent + '|' + $('error').textContent
+  window.__player = player
+  window.__editor = editor
+}

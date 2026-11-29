@@ -280,7 +280,7 @@ function onMove(e) {
   const kind = press.li.dataset.kind
   if (!press.drag && dist > DRAG_START && (kind === 'score' || kind === 'folder')) {
     press.drag = true
-    press.ghost = div(press.li.textContent.split('\n')[0].slice(0, 40),
+    press.ghost = div(press.li.firstChild.textContent.slice(0, 40), // 只取乐谱名那一行，不带下面的修改时间
       'fixed z-50 pointer-events-none px-2 py-1 bg-white border border-gray-500 rounded-lg shadow text-sm')
     document.body.append(press.ghost)
     press.li.style.opacity = '0.4'

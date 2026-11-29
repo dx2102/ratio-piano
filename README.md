@@ -7,8 +7,8 @@ Live site: https://ratio-piano.pages.dev/
 ## Running locally
 
     bun install
-    npx vite            # dev server
-    npx vite build      # single-file build in dist/index.html
+    bun run dev         # dev server
+    bun run build       # single-file build in dist/index.html
 
 ## Score format
 
@@ -25,7 +25,7 @@ Inside a part, `{ edo: 12 }` rounds the following notes to 12-TET and `{ edo: nu
 
 - Practice page (target button in the sidebar). Questions are cut from a random excerpt that starts at a bar line and lasts a chosen number of beats (set `beats_per_bar` in a score; the default is 4), taken from all examples, all your scores, or one score. Question types:
   - Just intonation or N-tone equal temperament (you choose N, for example 12, 19, 31).
-  - Identify the ratio: 9/8 or 10/9; 7/5 or 25/18; the seventh of a G dominant seventh (F as 4/3, 27/20 or 21/16); and, hardest, 7/5 or 45/32 (only 7.7 cents apart). Every such note in the excerpt is rewritten the same way; listen to the mystery version and compare it with the candidates. "Focus" plays only the chord at that note, held for a few seconds.
+  - Identify the ratio: 9/8 or 10/9; 7/5 or 25/18; the seventh of the dominant seventh chord built on 3/2 (4/3, 27/20 or 21/16, which are 16/9, 9/5 and 7/4 above 3/2); and, hardest, 7/5 or 45/32 (only 7.7 cents apart). In the mystery version every such note in the excerpt uses the same candidate (for the seventh, only the notes that sound with 3/2); listen to it and compare it with the candidates. "Focus" plays only the chord at one of the marked notes (shown bold), held for a few seconds.
   - Did the common tone move: one version keeps a repeated note fixed, the other moves it by 81/80 halfway.
   - Label the ratios: give ratios to a few notes so that the excerpt rounds to the same 12-TET notes, then compare the complexity (log2 of p x q) with the transcription and with the simplest choice.
 - Visualization (TV button in the top bar): replaces the code editor with a piano roll. On the playhead, each sounding note gets a dot, its ratio to the tonic on the left and the ratio to the next note on the right. Ratios that are too complex are red. Each note has a thin tail while it is still ringing. The box next to the close button sets how many beats each note is shown for, counted from its start; it may be longer than the rendered sound (empty means until the note decays to 1/4 of its loudness). Click or drag the roll to seek; the progress bar in the top bar still works. Space plays and pauses, Esc goes back to the code.

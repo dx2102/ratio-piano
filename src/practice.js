@@ -247,7 +247,7 @@ function drawEdo(box) {
 const longLabel = (o) => (o.aboveG ? t('{r} ({s} above 3/2)', { r: o.label, s: o.aboveG }) : o.label)
 
 function drawIdentify(box) {
-  box.append(el('p', 'mb-1', t('Every {g} in the excerpt (red marks) was written the same way. Listen to the mystery version, compare it with the candidates, and say which one it uses.', {
+  box.append(el('p', 'mb-1', t('In the mystery version, the red-marked notes all use one ratio: {g}. Listen to it, compare it with the candidates, and say which one it is.', {
     g: orList(q.options.map((o) => o.label)),
   })))
   if (q.type === 'seventh') box.append(el('p', 'mb-1 text-sm text-gray-500', t('The marked notes play the seventh of the dominant seventh chord, which is built on 3/2. Measured from 3/2, the candidates 4/3, 27/20 and 21/16 are the sevenths 16/9, 9/5 and 7/4.')))
@@ -285,7 +285,7 @@ function drawCommon(box) {
 
 // 标注题：输入框改动时只更新下面的状态，不重画整个界面，免得输入框失去焦点
 function drawLabel(box) {
-  box.append(el('p', 'mb-1', t('Give a ratio to each marked note. Rounded to 12-tone equal temperament it must stay the same note, so the piece does not change; try to make the ratios with the notes around it as simple as you can.')))
+  box.append(el('p', 'mb-1', t('Give a ratio to each marked note. Each ratio must round to the same note in 12-tone equal temperament, so the melody stays the same. Try to make the ratios with the surrounding notes as simple as you can.')))
   box.append(el('p', 'mb-3 text-sm text-gray-500', t('Every note of that pitch in the excerpt gets your ratio (octaves are kept). Ratios are relative to the tonic, for example 10/9.')))
   const errs = q.slots.map(() => el('span', 'text-sm text-red-600 whitespace-nowrap'))
   const parsed = () => q.slots.map((s, i) => {
@@ -357,20 +357,21 @@ function drawLabel(box) {
   refresh()
 }
 
-// 进度条：灰底、黑色播放头，红线标出题目关心的音，灰线标出两版都一样的音（共同音题），聚焦时放的是和弦，不画
+// 进度条：灰底、黑色播放头，红线标出题目关心的音，灰线标出两版都一样的音（共同音题）。
+// 打开聚焦时放的是拉长的和弦，不是片段：加粗聚焦的那一处，不画播放头
+const focusing = () => settings.focus && focusAudios.length > 0
 let head = null
 function drawBar(box) {
   const len = audios[0] ? audios[0].length / SR : 1
   const bar = el('div', 'relative h-3 bg-gray-100 border border-gray-300 rounded mb-4')
-  if (!(settings.focus && focusAudios.length)) {
-    const mark = (m, color) => {
-      const d = el('div', 'absolute top-0 bottom-0 w-0.5 ' + color)
-      d.style.left = (m / len * 100) + '%'
-      bar.append(d)
-    }
-    for (const m of q.sameMarks || []) mark(m, 'bg-gray-400')
-    for (const m of q.marks || []) mark(m, 'bg-red-600')
+  const mark = (m, cls) => {
+    const d = el('div', 'absolute top-0 bottom-0 ' + cls)
+    d.style.left = (m / len * 100) + '%'
+    bar.append(d)
   }
+  for (const m of q.sameMarks || []) mark(m, 'w-0.5 bg-gray-400')
+  for (const m of q.marks || []) mark(m, 'w-0.5 bg-red-600')
+  if (focusing() && q.targetMark != null) mark(q.targetMark, 'w-1.5 bg-red-600')
   head = el('div', 'absolute top-0 bottom-0 w-0.5 bg-black')
   head.style.display = 'none'
   bar.append(head)
@@ -378,7 +379,7 @@ function drawBar(box) {
 }
 function barLoop() {
   if (root && root.style.display !== 'none' && head) {
-    if (playing) {
+    if (playing && !focusing()) {
       head.style.display = ''
       head.style.left = (Math.min(1, (ctx.currentTime - playing.t0) / playing.dur) * 100) + '%'
     } else head.style.display = 'none'
@@ -438,7 +439,7 @@ function settingsRow() {
     cb.checked = settings.focus
     cb.onchange = () => { settings.focus = cb.checked; saveSettings(); stop(); draw() }
     const l = el('label', 'flex items-center gap-1 cursor-pointer')
-    l.title = t('Play only the chord at the marked note, held for a few seconds')
+    l.title = t('Play only the chord at one of the marked notes (shown bold), held for a few seconds')
     l.append(cb, t('Focus: hold the chord'))
     row.append(l)
   }
@@ -472,14 +473,14 @@ function draw() {
     box.append(el('p', 'text-gray-500', message))
     return
   }
-  box.append(el('div', 'text-sm text-gray-500 mb-2', q.piece.demo.name + ' · ' + fmtSec(q.clip[0]) + '–' + fmtSec(q.clip[1]) +
+  box.append(el('div', 'text-sm text-gray-500 mb-2', q.piece.demo.name + ' · ' + fmtSec(q.clip[0]) + '-' + fmtSec(q.clip[1]) +
     (q.type === 'label' ? '' : ' · ' + t('Enter: next question'))))
   drawBar(box)
   if (q.type === 'edo') drawEdo(box)
   else if (q.type === 'common') drawCommon(box)
   else if (q.type === 'label') drawLabel(box)
   else drawIdentify(box)
-  if (chosen != null || labelResult) box.append(button(t('Next →'), next, BTN + ' mt-4'))
+  if (chosen != null || labelResult) box.append(button(t('Next'), next, BTN + ' mt-4'))
 }
 
 // 快捷键：数字键播放（辨认题里 0 是谜题版），Enter 答完后下一题，Esc 关闭。在输入框里打字时不管
@@ -490,7 +491,7 @@ function onKey(e) {
     return
   }
   const n = Number(e.key)
-  if (q && e.key.length === 1 && Number.isInteger(n)) {
+  if (q && /^[0-9]$/.test(e.key)) { // 不能只看 Number(e.key)：空格转成数字也是 0，会被当成 0 键放谜题版
     if (ID_TYPES.includes(q.type)) {
       if (n === 0) playOption(-1)
       else if (n <= q.options.length) playOption(n - 1)
@@ -515,6 +516,12 @@ export function initPractice(rootEl) {
     document.activeElement?.blur() // 编辑器还有焦点的话，在练习页里按键会悄悄打进下面的乐谱
     root.style.display = 'flex'
     myScores = (await listProjects()).map((p) => ({ id: 'p' + p.id, name: p.name, code: p.code }))
+    // 上次选的单独一首乐谱已经删掉了：退回所有示例，不然下拉框显示第一项、下面却报没有能播放的乐谱
+    if (settings.source.startsWith('one:') && ![...DEMOS, ...myScores].some((d) => 'one:' + d.id === settings.source)) {
+      settings.source = 'demos'
+      saveSettings()
+      q = null
+    }
     if (!q && !busy) next()
     else draw()
   }

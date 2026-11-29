@@ -157,7 +157,11 @@ export function barWindows(pc, beats) {
   return out
 }
 
-const notesIn = (pc, win) => pc.notes.filter((n) => n.t0 >= win[0] - EPS && n.t0 < win[1] - EPS)
+// 片段里听得到的音：在片段里开始的，加上开始得早、乐谱时值跨进片段的（引擎从片段开头接着放，不重新起音，
+// 见 engine.js 的 renderScore）。出题、判分、复杂度都只看这些音，和实际放出来的一致
+export const notesIn = (notes, win) => notes.filter((n) => n.t0 < win[1] - EPS && n.t0 + n.dur > win[0] + EPS)
+// 进度条上的位置（秒，从片段开头算）。跨进片段的音开始得比片段早，画在最左边
+const markAt = (n, win) => Math.max(0, n.t0 - win[0])
 const octaveOf = (r) => r / octaveReduce(r)
 const sameClass = (a, b) => Math.abs(cents(octaveReduce(a) / octaveReduce(b))) < 0.5
 const inGroup = (r, group) => group.some((g) => sameClass(r, g))
@@ -211,10 +215,10 @@ function writtenAs(notes) {
   return [...m].map(([k, v]) => k + ' ×' + v)
 }
 
-// 聚焦用的和弦：目标音（换成 ratio）加上和它同时在响的音，每个都拉长成 sec 秒，衰减放慢，好听出拍
-export function focusVars(pc, target, ratio, sec = 3) {
+// 聚焦用的和弦：目标音（换成 ratio）加上和它同时在响的音（notes 是片段里的音），每个都拉长成 sec 秒，衰减放慢，好听出拍
+export function focusVars(pc, notes, target, ratio, sec = 3) {
   const beat = pc.vars.beat_duration ?? 0.144
-  const others = overlapping(pc.notes, target).filter((n) => !sameClass(n.ratio, target.ratio))
+  const others = overlapping(notes, target).filter((n) => !sameClass(n.ratio, target.ratio))
   const ratios = [...new Set([ratio, ...others.map((n) => n.ratio)])]
   return {
     ...pc.vars,
@@ -230,7 +234,8 @@ export function focusVars(pc, target, ratio, sec = 3) {
 
 export function makeEdo(pieces, beats, edos, rnd = Math.random) {
   return search(pieces, beats, rnd, (pc, win) => {
-    if (!notesIn(pc, win).length) return null
+    // 只有主音和它的八度时，两个版本完全一样，出不了题（片段很短时会碰到）
+    if (!notesIn(pc.notes, win).some((n) => !sameClass(n.ratio, 1))) return null
     const edo = pick(edos, rnd)
     const jiFirst = rnd() < 0.5
     const ji = pc.vars
@@ -252,36 +257,37 @@ export const ID_TYPES = {
   seventh: {
     group: [4 / 3, 27 / 20, 21 / 16],
     asSeventh: { [fmtRatio(4 / 3)]: '16/9', [fmtRatio(27 / 20)]: '9/5', [fmtRatio(21 / 16)]: '7/4' },
-    needs: (pc, n) => overlapping(pc.notes, n).some((m) => sameClass(m.ratio, 3 / 2)),
+    needs: (notes, n) => overlapping(notes, n).some((m) => sameClass(m.ratio, 3 / 2)),
   },
 }
 
-// 片段里属于这一组的音全部换成同一个候选（各自保留八度），出几个版本；随机挑一个当谜题版
+// 片段里属于这一组的音全部换成同一个候选（各自保留八度），出几个版本；随机挑一个当谜题版。
+// 有 needs 的题型（属七）只换满足条件的音：不和 3/2 同时响的四级音不在属七和弦里，保持转写原样
 export function makeIdentify(pieces, beats, type, rnd = Math.random) {
   const spec = ID_TYPES[type]
   return search(pieces, beats, rnd, (pc, win) => {
-    const inWin = notesIn(pc, win)
+    const inWin = notesIn(pc.notes, win)
     const match = spec.match ?? spec.group
-    const targets = inWin.filter((n) => inGroup(n.ratio, match) &&
-      overlapping(pc.notes, n).some((m) => !inGroup(m.ratio, match)) && (!spec.needs || spec.needs(pc, n)))
+    const members = inWin.filter((n) => inGroup(n.ratio, match) && (!spec.needs || spec.needs(inWin, n)))
+    const targets = members.filter((n) => overlapping(inWin, n).some((m) => !inGroup(m.ratio, match)))
     if (!targets.length) return null
     const target = pick(targets, rnd)
-    const members = inWin.filter((n) => inGroup(n.ratio, match))
-    const others = pc.notes.filter((n) => !members.includes(n))
+    const others = inWin.filter((n) => !members.includes(n))
     const options = spec.group.map((g) => {
       return {
         ratio: g,
         label: fmtRatio(g),
         aboveG: spec.asSeventh ? spec.asSeventh[fmtRatio(g)] : null, // 属七题：这个音相对属音 3/2 是几（16/9、9/5、7/4）
         vars: { ...pc.vars, song: replaceNotes(pc.vars.song, members, (n) => g * octaveOf(n.ratio)) },
-        focus: focusVars(pc, target, g * octaveOf(target.ratio)),
+        focus: focusVars(pc, inWin, target, g * octaveOf(target.ratio)),
         issues: complexFor([...others, target], target, g * octaveOf(target.ratio)),
       }
     })
     return {
       type,
       target,
-      marks: members.map((n) => n.t0 - win[0]),
+      marks: members.map((n) => markAt(n, win)),
+      targetMark: markAt(target, win), // 聚焦放的是这一处的和弦，进度条上加粗
       written: writtenAs(members),
       options,
       answer: Math.floor(rnd() * options.length),
@@ -295,7 +301,7 @@ export function makeIdentify(pieces, beats, type, rnd = Math.random) {
 // 另一版从中间往后的都乘或除一个音差 81/80（挪了）。问哪一版没挪
 export function makeCommonTone(pieces, beats, rnd = Math.random) {
   return search(pieces, beats, rnd, (pc, win) => {
-    const inWin = notesIn(pc, win)
+    const inWin = notesIn(pc.notes, win)
     const byClass = new Map()
     for (const n of inWin) {
       const k = fmtRatio(octaveReduce(n.ratio))
@@ -303,7 +309,7 @@ export function makeCommonTone(pieces, beats, rnd = Math.random) {
       byClass.get(k).push(n)
     }
     const ok = [...byClass.values()].filter((ns) => {
-      const ts = ns.map((n) => n.t0)
+      const ts = ns.map((n) => Math.max(n.t0, win[0]))
       return ns.length >= 3 && Math.max(...ts) - Math.min(...ts) >= (win[1] - win[0]) / 2
     })
     if (!ok.length) return null
@@ -314,13 +320,14 @@ export function makeCommonTone(pieces, beats, rnd = Math.random) {
     const fixed = { ...pc.vars, song: replaceNotes(pc.vars.song, members, (n) => base * octaveOf(n.ratio)) }
     const moved = { ...pc.vars, song: replaceNotes(pc.vars.song, members, (n) => base * octaveOf(n.ratio) * (n.t0 >= mid ? comma : 1)) }
     const fixedFirst = rnd() < 0.5
+    const marks = members.filter((n) => n.t0 >= mid).map((n) => markAt(n, win))
     return {
       type: 'common',
       note: fmtRatio(base),
       comma,
-      marks: members.filter((n) => n.t0 >= mid).map((n) => n.t0 - win[0]), // 有一版挪了的位置（进度条上画红线）
-      sameMarks: members.filter((n) => n.t0 < mid).map((n) => n.t0 - win[0]), // 两版一样的位置（画灰线）
-      moveAt: mid - win[0],
+      marks, // 有一版挪了的位置（进度条上画红线）
+      sameMarks: members.filter((n) => n.t0 < mid).map((n) => markAt(n, win)), // 两版一样的位置（画灰线）
+      moveAt: marks[0], // 第一个被挪的音，不是中点：中点那一刻不一定有音
       written: writtenAs(members),
       options: fixedFirst ? [fixed, moved] : [moved, fixed],
       answer: fixedFirst ? 0 : 1,
@@ -329,6 +336,13 @@ export function makeCommonTone(pieces, beats, rnd = Math.random) {
 }
 
 // ---------- 题型六：标注题 ----------
+
+// 按 12 平均律的半音分组时，一个八度取 [-50 音分, 1150 音分)，不是 [1, 2)：
+// 35/18、63/32 这种接近 2 的比例取整是主音，要当成比 1 略低的 35/36、63/64，换上去才不会高将近一个八度
+const ST_TOP = 2 ** (11.5 / 12)
+export const stReduce = (r) => { const x = octaveReduce(r); return x >= ST_TOP ? x / 2 : x }
+const stOctave = (r) => r / stReduce(r)
+export const semitoneOf = (r) => Math.round(12 * Math.log2(stReduce(r))) || 0 // || 0：把 -0 变成 0
 
 // 每个音级（12 平均律里的一个半音）可以填的候选：只含质数 2、3、5、7、分子分母都不超过 256 的比例，
 // 按 p × q 从小到大取前几个。用来找“最简单的写法”
@@ -342,21 +356,20 @@ const CANDIDATES = (() => {
       let a = p, b = q
       while (b) [a, b] = [b, a % b]
       if (a !== 1) continue
-      by[((Math.round(12 * Math.log2(p / q)) % 12) + 12) % 12].push(p / q)
+      const r = stReduce(p / q)
+      by[semitoneOf(r)].push(r)
     }
   }
   return by.map((rs) => rs.sort((x, y) => { const [a, b] = toFraction(x), [c, d] = toFraction(y); return a * b - c * d }).slice(0, 6))
 })()
 
-export const semitoneOf = (r) => ((Math.round(12 * Math.log2(octaveReduce(r))) % 12) + 12) % 12
-
 // 片段里和标注的音有关的音对（同时在响）的复杂度合计：实际比例的 log2(p × q)。
-// choice[i] 是第 i 个标注音级填的比例（移到一个八度里），片段里这个音级的每个音都按它换（保留八度）；
+// choice[i] 是第 i 个标注音级填的比例（用 stReduce 移到一个八度里），片段里这个音级的每个音都按它换（保留八度）；
 // choice 为 null 时不换，按转写里每个音实际的写法算
 export function labelScore(q, choice) {
   const map = new Map()
-  q.slots.forEach((s, i) => s.members.forEach((n) => map.set(n, choice ? choice[i] * octaveOf(n.ratio) : n.ratio)))
-  const ns = q.piece.notes.filter((n) => n.t0 < q.clip[1] - EPS && n.t1 > q.clip[0] + EPS)
+  q.slots.forEach((s, i) => s.members.forEach((n) => map.set(n, choice ? choice[i] * stOctave(n.ratio) : n.ratio)))
+  const ns = notesIn(q.piece.notes, q.clip)
   let sum = 0
   for (let i = 0; i < ns.length; i++) {
     for (let j = i + 1; j < ns.length; j++) {
@@ -374,7 +387,7 @@ export function labelScore(q, choice) {
 
 export function labelVars(q, choice) {
   const map = new Map()
-  q.slots.forEach((s, i) => s.members.forEach((n) => map.set(n, choice[i] * octaveOf(n.ratio))))
+  q.slots.forEach((s, i) => s.members.forEach((n) => map.set(n, choice[i] * stOctave(n.ratio))))
   return { ...q.piece.vars, song: replaceNotes(q.piece.vars.song, [...map.keys()], (n) => map.get(n)) }
 }
 
@@ -382,10 +395,10 @@ export function labelVars(q, choice) {
 export function makeLabel(pieces, beats, rnd = Math.random, k = 3) {
   const AMBIG = [9 / 8, 10 / 9, 4 / 3, 27 / 20, 5 / 3, 27 / 16, 6 / 5, 32 / 27, 16 / 9, 9 / 5, 7 / 4, 7 / 5, 45 / 32, 25 / 18]
   return search(pieces, beats, rnd, (pc, win) => {
-    const inWin = notesIn(pc, win)
+    const inWin = notesIn(pc.notes, win)
     const byClass = new Map()
     for (const n of inWin) {
-      if (!overlapping(pc.notes, n).length) continue
+      if (!overlapping(inWin, n).length) continue
       const st = semitoneOf(n.ratio)
       if (!byClass.has(st)) byClass.set(st, [])
       byClass.get(st).push(n)
@@ -412,14 +425,14 @@ export function makeLabel(pieces, beats, rnd = Math.random, k = 3) {
     }
     walk(0, [])
     return { type: 'label', slots, originalScore: labelScore(q, null), best,
-      marks: slots.flatMap((s) => s.members.map((n) => n.t0 - win[0])) }
+      marks: slots.flatMap((s) => s.members.map((n) => markAt(n, win))) }
   })
 }
 
-// 用户填的比例：先化成分数、移到一个八度里；取整到 12 平均律必须是原来的半音
+// 用户填的比例：先化成分数、用 stReduce 移到一个八度里；取整到 12 平均律必须是原来的半音
 export function parseRatio(text) {
   const m = String(text).trim().match(/^(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+(?:\.\d+)?))?$/)
   if (!m) return null
   const v = m[2] ? +m[1] / +m[2] : +m[1]
-  return v > 0 && isFinite(v) ? octaveReduce(v) : null
+  return v > 0 && isFinite(v) ? stReduce(v) : null
 }

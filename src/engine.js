@@ -4,7 +4,9 @@ import { t } from './i18n.js'
 export const SR = 44100
 const WT_LEN = 2000
 
-// 纯粹的傅里叶求和：wavetable[i] = Σ partials[h] * sin(2π h i / N)，不做任何隐藏缩放。
+// 纯粹的傅里叶求和：wavetable[i] = Σ partials[h] * sin(2π h i / (N - 1))，不做任何隐藏缩放。
+// 除的是 N - 1，最后一个点回到相位 0；播放时 padWt 又补一个点，所以每个周期末尾有两个重复的零点，
+// 音高不受影响，波形的差别小到听不出来。
 // 谁的曲子需要谐波衰减（比如 1/h^0.1），自己在算 partials 字典时显式乘上去。
 export function buildWavetable(partials) {
   const w = new Float64Array(WT_LEN)
@@ -118,6 +120,14 @@ function distMultiple(x, n) {
   return Math.min(r, n - r)
 }
 
+// 乐谱里某一项出错：错误上带着声部和项的编号，界面用 songLocations 换成行号，在编辑器里标出那一项
+function itemError(message, part, item) {
+  const e = new Error(message)
+  e.part = part
+  e.item = item
+  return e
+}
+
 function planNotes(song, opt) {
   const { baseFreq, beat, tailSamp, accentOn, finalFadeNotes } = opt
   const notes = []
@@ -132,9 +142,10 @@ function planNotes(song, opt) {
     for (let i = 0; i < part.length; i++) {
       let item = part[i]
       const where = t('part {p}, item {i}', { p: p + 1, i: i + 1 })
+      const fail = (msg) => itemError(where + msg, p, i)
       if (Array.isArray(item) && item.length === 1) {
         if (typeof item[0] !== 'number' || !isFinite(item[0])) {
-          throw new Error(where + t(': its duration marker is {v}, check for a missing comma nearby', { v: String(item[0]) }))
+          throw fail(t(': its duration marker is {v}, check for a missing comma nearby', { v: String(item[0]) }))
         }
         duration = item[0] * beat
         continue
@@ -145,23 +156,23 @@ function planNotes(song, opt) {
       }
       if (item !== null && typeof item === 'object' && !Array.isArray(item)) continue
       if (item === undefined || (typeof item === 'number' && !isFinite(item))) {
-        throw new Error(where + t(' is {v}, check for a missing comma nearby', { v: String(item) }))
+        throw fail(t(' is {v}, check for a missing comma nearby', { v: String(item) }))
       }
       if (typeof item === 'number') item = [item]
-      if (!Array.isArray(item)) throw new Error(where + t(' is not a number or an array'))
+      if (!Array.isArray(item)) throw fail(t(' is not a number or an array'))
       for (let k = 0; k < item.length; k++) {
         const ratio = item[k]
         if (typeof ratio !== 'number' || !isFinite(ratio)) {
-          throw new Error(where + t(' contains {v}, check for a missing comma nearby', { v: String(ratio) }))
+          throw fail(t(' contains {v}, check for a missing comma nearby', { v: String(ratio) }))
         }
         if (ratio === 0) {
           rests.push({ part: p, item: i, dur: duration, start: Math.floor(SR * now) })
           continue
         }
-        if (ratio < 0) throw new Error(where + t(' is negative'))
+        if (ratio < 0) throw fail(t(' is negative'))
         const freq = baseFreq * approx(ratio, edo)
         if (freq > 220 * 16) {
-          throw new Error(where + t(': frequency {f} Hz exceeds the 3520 Hz limit', { f: freq.toFixed(1) }))
+          throw fail(t(': frequency {f} Hz exceeds the 3520 Hz limit', { f: freq.toFixed(1) }))
         }
         const nSamp = Math.floor(SR * duration) + tailSamp
         let gain = 1
@@ -175,7 +186,7 @@ function planNotes(song, opt) {
           if (dist <= 1) gain *= (dist + 0.7) / 2
         }
         const start = Math.floor(SR * now)
-        notes.push({ part: p, item: i, k, ratio, dur: duration, freq, nSamp, gain, start })
+        notes.push({ part: p, item: i, k, ratio, dur: duration, freq, nSamp, gain, start, edo })
         if (start + nSamp > maxEnd) maxEnd = start + nSamp
       }
       now += duration
@@ -231,12 +242,14 @@ function scoreOptions(vars) {
   }
 }
 
-// 只排出音符表、不合成音频。每个音符带 part / item / k（和弦里第几个）/ ratio / start（采样点）/ dur（秒）
+// 只排出音符表、不合成音频。每个音符带 part / item / k（和弦里第几个）/ ratio / start（采样点）/ dur（秒）/
+// edo（这个音按几平均律取整，null 是纯律）
 export function planScore(vars) {
   return planNotes(vars.song, scoreOptions(vars).plan).notes
 }
 
-// clip = [t0, t1]（秒）时只渲染这段时间里开始的音符，并把 t0 平移到开头，练习页截取片段用
+// clip = [t0, t1]（秒）时只渲染这段时间里的音符，并把 t0 平移到开头，练习页截取片段用。
+// 开始得比 t0 早、乐谱时值还没结束的音也放：从 t0 那一刻接着响，不重新起音（和 quiz.js 的 notesIn 一致）
 export async function renderScore(vars, clip = null) {
   const { beat, decayBeats, release, decayPerSec, attack, plan: opt } = scoreOptions(vars)
 
@@ -248,7 +261,8 @@ export async function renderScore(vars, clip = null) {
   if (clip) {
     const s0 = Math.floor(clip[0] * SR)
     const s1 = Math.floor(clip[1] * SR)
-    plan.notes = plan.notes.filter((n) => n.start >= s0 && n.start < s1)
+    const tol = SR * 1e-3 // 和 quiz.js 的 EPS 一样是 1 毫秒：刚好在小节线上结束的音不算跨进来
+    plan.notes = plan.notes.filter((n) => n.start < s1 - tol && n.start + n.dur * SR > s0 + tol)
       .map((n) => ({ ...n, start: n.start - s0 }))
     plan.rests = []
     // 长余音的曲子（比如 Wet Hands）尾巴很长，片段最多比 clip 多 1.5 秒，靠末尾淡出收掉
@@ -271,8 +285,10 @@ export async function renderScore(vars, clip = null) {
       const start = nt.start
       const acc = nt.gain
       const n = Math.min(nt.nSamp, audio.length - start)
-      let ph = 0
-      for (let i = 0; i < n; i++) {
+      // 片段开头之前就开始的音（start 是负数）：跳过前面那段，相位和包络都从片段开头那一刻接上
+      const skip = Math.max(0, -start)
+      let ph = (inc * skip) % L
+      for (let i = skip; i < n; i++) {
         const i0 = ph | 0
         const a = wt[i0]
         audio[start + i] += (a + (ph - i0) * (wt[i0 + 1] - a)) * env[i] * acc
@@ -286,8 +302,6 @@ export async function renderScore(vars, clip = null) {
     mc.port2.close()
   }
 
-  const head = Math.min(10000, audio.length)
-  for (let i = 0; i < head; i++) audio[i] *= 1.01 - 0.01 * i / 9999
   const tail2 = Math.min(40000, audio.length)
   for (let i = 0; i < tail2; i++) {
     audio[audio.length - tail2 + i] *= 1 - (i + 40000 - tail2) / 39999

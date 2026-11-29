@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { renderScore, planScore, forceTuning, runUserCode } from '../src/engine.js'
 import {
   toFraction, fmtRatio, octaveReduce, wolfBetween, tooComplex, loadPiece, heldTogether, barWindows,
-  makeEdo, makeIdentify, makeCommonTone, makeLabel, labelScore, parseRatio, semitoneOf,
+  makeEdo, makeIdentify, makeCommonTone, makeLabel, labelScore, parseRatio, semitoneOf, notesIn, overlapping, cents,
 } from '../src/quiz.js'
 
 assert.deepEqual(toFraction(40 / 27), [40, 27])
@@ -93,8 +93,46 @@ for (const type of ['second', 'tritone25', 'tritone45', 'seventh']) {
   const q = makeIdentify(pieces, 16, type, rnd)
   if (!q) { console.log(`辨认题 ${type}：示例里出不了`); continue }
   assert.ok(q.answer >= 0 && q.answer < q.options.length)
-  console.log(`辨认题 ${type}：${show(q)}，转写写的是 ${q.written.join('，')}，谜题版是 ${q.options[q.answer].label}${q.options[q.answer].aboveG ? '（G 上方 ' + q.options[q.answer].aboveG + '）' : ''}，候选 ${q.options.map((o) => o.label).join(' / ')}`)
+  console.log(`辨认题 ${type}：${show(q)}，转写写的是 ${q.written.join('，')}，谜题版是 ${q.options[q.answer].label}${q.options[q.answer].aboveG ? '（3/2 上方 ' + q.options[q.answer].aboveG + '）' : ''}，候选 ${q.options.map((o) => o.label).join(' / ')}`)
 }
+
+// 属七题只换和 3/2 同时响的四级音（修过的 bug：以前 IV 级和弦里的 4/3 也会被换掉，说明文字就不成立了）
+const isClass = (r, c) => Math.abs(cents(octaveReduce(r) / octaveReduce(c))) < 0.5
+for (let i = 0; i < 20; i++) {
+  const q = makeIdentify(pieces, 16, 'seventh', rnd)
+  const alt = planScore(q.options[1].vars) // 27/20 的版本，音符顺序和原曲一样
+  const clip = notesIn(q.piece.notes, q.clip)
+  q.piece.notes.forEach((n, j) => {
+    if (Math.abs(alt[j].ratio - n.ratio) < 1e-12) return
+    assert.ok(clip.includes(n), '换掉的音必须在片段里')
+    assert.ok(overlapping(clip, n).some((m) => isClass(m.ratio, 3 / 2)), '换掉的音必须和 3/2 同时响')
+  })
+}
+console.log('属七题只换属七和弦里的音：通过')
+
+// 片段要包含开始得早、乐谱时值跨进来的音（修过的 bug：Wet Hands 跨小节线的长音以前被丢掉）
+{
+  const wh = pieces.find((pc) => pc.demo.id === 'wet_hands')
+  const win = barWindows(wh, 16).find((w) => wh.notes.some((n) => n.t0 < w[0] - 1e-3 && n.t0 + n.dur > w[0] + 1e-3))
+  assert.ok(win, 'Wet Hands 里应该有跨小节线的长音')
+  const r = await renderScore(wh.vars, win)
+  assert.equal(r.noteCount, notesIn(wh.notes, win).length)
+  assert.ok(r.audio.every(Number.isFinite))
+}
+console.log('片段包含跨进来的长音：通过')
+
+// 纯律还是平均律：片段很短时也不能只有主音和它的八度（那样两个版本完全一样）
+for (let i = 0; i < 30; i++) {
+  const q = makeEdo(pieces, 1, [12], rnd)
+  if (q) assert.ok(notesIn(q.piece.notes, q.clip).some((n) => !isClass(n.ratio, 1)))
+}
+console.log('纯律题排除只有主音的片段：通过')
+
+// 标注题：接近 2 的比例取整是主音，要当成比 1 略低的比例，换上去不能高将近一个八度
+assert.equal(fmtRatio(parseRatio('35/18')), '35/36')
+assert.equal(semitoneOf(parseRatio('35/18')), 0)
+assert.equal(fmtRatio(parseRatio('2')), '1')
+console.log('标注题的主音格：通过')
 
 // 共同音：两版里只有一版挪了
 {
