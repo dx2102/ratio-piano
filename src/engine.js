@@ -4,9 +4,10 @@ import { t } from './i18n.js'
 export const SR = 44100
 const WT_LEN = 2000
 
-// 纯粹的傅里叶求和：wavetable[i] = Σ partials[h] * sin(2π h i / (N - 1))，不做任何隐藏缩放。
-// 除的是 N - 1，最后一个点回到相位 0；播放时 padWt 又补一个点，所以每个周期末尾有两个重复的零点，
-// 音高不受影响，波形的差别小到听不出来。
+// 纯粹的傅里叶求和：wavetable[i] = Σ partials[h] * sin(2π h i / N)，不做任何隐藏缩放。
+// 表里是一个周期的 N 个点，不含终点（相位 2π），播放时 padWt 在末尾补回第 0 个点，正好接上下一个周期。
+// 以前除的是 N - 1（来自 Python 原版 np.linspace 默认含终点），最后一个点和补回的点都是相位 0，
+// 每个周期末尾卡住一小段，多出约 -60 dB 的高次泛音，低音区的段落里可能听得出颗粒感。音高一直是准的。
 // 谁的曲子需要谐波衰减（比如 1/h^0.1），自己在算 partials 字典时显式乘上去。
 export function buildWavetable(partials) {
   const w = new Float64Array(WT_LEN)
@@ -14,7 +15,7 @@ export function buildWavetable(partials) {
     const h = +k
     const a = partials[k]
     for (let i = 0; i < WT_LEN; i++) {
-      w[i] += a * Math.sin(2 * Math.PI * h * i / (WT_LEN - 1))
+      w[i] += a * Math.sin(2 * Math.PI * h * i / WT_LEN)
     }
   }
   return w

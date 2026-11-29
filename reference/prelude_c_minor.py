@@ -27,7 +27,7 @@ piano = {1: 1}
 def build_wavetable():
     # build a wavetable of a single cycle
     duration = 1 / base_freq
-    t = np.linspace(0, duration, 2000)
+    t = np.linspace(0, duration, 2000, endpoint=False)  # 不含终点：终点就是下一个周期的第 0 个点
     wave = 0 * t
     for harmonic, amp0 in piano.items():
         wave += (1 / harmonic ** 0.1) * amp0 * (
@@ -45,7 +45,7 @@ def build_wavetable():
 
 def build_wavetable2():
     duration = 1 / base_freq
-    t = np.linspace(0, duration, 1000)
+    t = np.linspace(0, duration, 1000, endpoint=False)
     wave = np.cos(2 * np.pi * base_freq * t) ** 7
     print("mean:", wave.mean())
     wave -= wave.mean()
@@ -84,7 +84,7 @@ plt.show()
 # === 预计算衰减包络（在 render 外部，全局只算一次）===
 MAX_DURATION_SEC = 4.0
 _decay_len = int(sample_rate * MAX_DURATION_SEC)
-_decay_envelope = 0.02 ** np.linspace(0, MAX_DURATION_SEC, _decay_len)  # shape: (_decay_len,
+_decay_envelope = 0.02 ** np.linspace(0, MAX_DURATION_SEC, _decay_len, endpoint=False)  # shape: (_decay_len,
 
 WAVETABLE_LEN = len(wavetables[0])
 
