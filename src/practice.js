@@ -306,7 +306,7 @@ function drawLabel(box) {
     const ready = choice.every((c) => c != null)
     mine.disabled = !ready
     if (submit) submit.disabled = !ready
-    yours.score.textContent = ready ? labelScore(q, choice).toFixed(1) : '—'
+    yours.score.textContent = ready ? labelScore(q, choice).toFixed(1) : '-'
     yours.ratios.textContent = ready ? choice.map(fmtRatio).join('  ') : ''
   }
   // 几行输入用表格对齐：说明文字一列（不折行），输入框一列，提示一列
