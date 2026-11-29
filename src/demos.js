@@ -12,9 +12,9 @@ const demo = (id, key, code) => ({ id, code, get name() { return t(key) } })
 
 export const DEMOS = [
   demo('twinkle', 'Twinkle Twinkle Little Star', twinkle),
-  demo('bach_cminor', 'Bach Prelude in C minor (just intonation)', bachCMinor),
-  demo('bach_cmajor', 'Bach Prelude in C major (just intonation)', bachCMajor),
-  demo('zelda_lullaby', "Zelda's Lullaby (just intonation)", zeldaLullaby),
-  demo('wet_hands', 'Minecraft: Wet Hands (just intonation)', wetHands),
+  demo('bach_cminor', 'Bach Prelude in C minor', bachCMinor),
+  demo('bach_cmajor', 'Bach Prelude in C major', bachCMajor),
+  demo('zelda_lullaby', "Zelda's Lullaby", zeldaLullaby),
+  demo('wet_hands', 'Minecraft: Wet Hands', wetHands),
   demo('cerebrawl', 'Cerebrawl - PvZ', cerebrawl),
 ]
