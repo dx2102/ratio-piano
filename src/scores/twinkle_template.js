@@ -2,7 +2,7 @@
 
 let base_freq = 220 * 2**(3/12)
 let beat_duration = 0.5
-let beats_per_bar = 4 // 每小节几拍，练习页按小节截片段用
+let beats_per_bar = 4 // the practice page starts excerpts at bar lines
 
 let song = [[
   [1], 1, 1, 3/2, 3/2,

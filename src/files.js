@@ -153,7 +153,7 @@ async function removeFolder(path) {
 }
 
 function newFolder(dir) {
-  const name = prompt(t('New folder name:'))
+  const name = prompt(t('New folder name (use / for subfolders):'))
   if (!name || !cleanName(name)) return null
   const path = join(dir, cleanName(name))
   folders.add(path)

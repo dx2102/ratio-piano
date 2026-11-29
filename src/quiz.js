@@ -243,7 +243,7 @@ export function makeEdo(pieces, beats, edos, rnd = Math.random) {
 
 // 每组候选是同一个音级的几种写法（相对主音）。match 是哪些写法的音可以拿来出题（默认就是候选本身）：
 // 三全音两种题都从写成 7/5、45/32、25/18 的音里出，只是候选不同。7/5 和 45/32 只差 7.7 音分，很难听出来。
-// seventh 只在 G（3/2）同时在响时出，那时 F 的三种写法 4/3、27/20、21/16 正好是 G 属七和弦的七音 16/9、9/5、7/4
+// seventh 只在属音 3/2 同时在响时出，那时四级音的三种写法 4/3、27/20、21/16 正好是属七和弦（根音 3/2）的七音 16/9、9/5、7/4
 const TRITONES = [7 / 5, 45 / 32, 25 / 18]
 export const ID_TYPES = {
   second: { group: [9 / 8, 10 / 9] },
@@ -272,7 +272,7 @@ export function makeIdentify(pieces, beats, type, rnd = Math.random) {
       return {
         ratio: g,
         label: fmtRatio(g),
-        aboveG: spec.asSeventh ? spec.asSeventh[fmtRatio(g)] : null, // 属七题：这个 F 相对 G 是几（16/9、9/5、7/4）
+        aboveG: spec.asSeventh ? spec.asSeventh[fmtRatio(g)] : null, // 属七题：这个音相对属音 3/2 是几（16/9、9/5、7/4）
         vars: { ...pc.vars, song: replaceNotes(pc.vars.song, members, (n) => g * octaveOf(n.ratio)) },
         focus: focusVars(pc, target, g * octaveOf(target.ratio)),
         issues: complexFor([...others, target], target, g * octaveOf(target.ratio)),

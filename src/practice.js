@@ -7,7 +7,7 @@ import {
   loadPiece, makeEdo, makeIdentify, makeCommonTone, makeLabel, labelScore, labelVars, parseRatio, semitoneOf,
   fmtRatio, COMPLEX_LIMIT,
 } from './quiz.js'
-import { t } from './i18n.js'
+import { t, getLang } from './i18n.js'
 
 const BTN = 'px-3 py-1 shrink-0 whitespace-nowrap border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30'
 const FADE = 0.01
@@ -65,6 +65,8 @@ const button = (text, fn, cls = BTN) => {
 const fmtSec = (s) => s.toFixed(1) + 's'
 // 列表的分隔符跟着界面语言走：中文用全角逗号和分号
 const list = (xs) => xs.join(t(', '))
+// 候选连成“a, b or c”（中文“a、b 或 c”）：比例本身带斜杠，用 / 连起来分不清
+const orList = (xs) => t('{a} or {b}', { a: xs.slice(0, -1).join(getLang() === 'zh' ? '、' : ', '), b: xs.at(-1) })
 
 // ---------- 放音 ----------
 
@@ -241,14 +243,14 @@ function drawEdo(box) {
   if (chosen != null) verdict(box, chosen === q.answer, t('Just intonation was {x}.', { x: 'AB'[q.answer] }))
 }
 
-// 属七题的候选后面注明它相对 G 是几，比如“27/20（G 上方 9/5）”
-const longLabel = (o) => (o.aboveG ? t('{r} ({s} above G)', { r: o.label, s: o.aboveG }) : o.label)
+// 属七题的候选后面注明它相对属音 3/2 是几，比如“27/20（3/2 上方 9/5）”。不写 F、G：主音不一定是 C
+const longLabel = (o) => (o.aboveG ? t('{r} ({s} above 3/2)', { r: o.label, s: o.aboveG }) : o.label)
 
 function drawIdentify(box) {
   box.append(el('p', 'mb-1', t('Every {g} in the excerpt (red marks) was written the same way. Listen to the mystery version, compare it with the candidates, and say which one it uses.', {
-    g: q.options.map((o) => o.label).join(' / '),
+    g: orList(q.options.map((o) => o.label)),
   })))
-  if (q.type === 'seventh') box.append(el('p', 'mb-1 text-sm text-gray-500', t('These are the F of a G dominant seventh chord. Relative to G, 4/3, 27/20 and 21/16 are the sevenths 16/9, 9/5 and 7/4.')))
+  if (q.type === 'seventh') box.append(el('p', 'mb-1 text-sm text-gray-500', t('The marked notes play the seventh of the dominant seventh chord, which is built on 3/2. Measured from 3/2, the candidates 4/3, 27/20 and 21/16 are the sevenths 16/9, 9/5 and 7/4.')))
   box.append(el('p', 'mb-3 text-sm text-gray-500', t('Ratios are relative to the tonic. Key 0 plays the mystery version, keys 1 to {n} play the candidates.', { n: q.options.length })))
   const row = el('div', 'flex flex-wrap gap-2 mb-3')
   row.append(button('▶ ' + t('Mystery'), () => playOption(-1), BTN + ' font-bold'))
@@ -266,7 +268,7 @@ function drawIdentify(box) {
       : el('span', 'text-green-700', t('no complex ratio with the notes around it')))
     box.append(d)
   }
-  box.append(el('p', 'text-sm text-gray-500 mt-1', t('“Too complex” means p × q over {k} for the actual ratio p/q.', { k: COMPLEX_LIMIT })))
+  box.append(el('p', 'text-sm text-gray-500 mt-1', t('"Too complex" means p*q > {k} for the actual ratio p/q.', { k: COMPLEX_LIMIT })))
 }
 
 function drawCommon(box) {
@@ -318,7 +320,8 @@ function drawLabel(box) {
     const note = el('div', 'flex flex-wrap gap-x-3')
     note.append(errs[i])
     if (labelResult) note.append(el('span', 'text-sm text-gray-600 whitespace-nowrap', t('transcription: {w}', { w: list(s.written) })))
-    grid.append(el('span', 'whitespace-nowrap', t('Note {i}: {k} semitones above the tonic', { i: i + 1, k: s.semitone })), input, note)
+    const where = s.semitone === 0 ? 'Note {i}: the tonic' : s.semitone === 1 ? 'Note {i}: 1 semitone above the tonic' : 'Note {i}: {k} semitones above the tonic'
+    grid.append(el('span', 'whitespace-nowrap', t(where, { i: i + 1, k: s.semitone })), input, note)
   })
   box.append(grid)
   const row = el('div', 'flex flex-wrap gap-2 my-3')
@@ -341,7 +344,7 @@ function drawLabel(box) {
   }
   box.append(row)
   if (labelResult) {
-    box.append(el('p', 'text-sm mb-1', t('Total complexity of the ratios between these notes and the notes sounding with them (log2 of p × q, smaller is simpler). You can keep changing your ratios:')))
+    box.append(el('p', 'text-sm mb-1', t('Total complexity of the ratios between these notes and the notes sounding with them (log2 of p*q, smaller is simpler). You can keep changing your ratios:')))
     const table = el('div', 'grid gap-x-4 text-sm font-mono mb-1')
     table.style.gridTemplateColumns = 'auto auto 1fr'
     table.append(el('span', '', t('Yours')), yours.score, yours.ratios)
@@ -457,7 +460,7 @@ function draw() {
   top.append(type)
   if (settings.type !== 'label') {
     const [r, n] = score[settings.type]
-    top.append(el('span', 'ml-3 text-gray-600 tabular-nums', t('Score {r} / {n}', { r, n })))
+    top.append(el('span', 'ml-3 text-gray-600 tabular-nums', t('Correct {r} / {n}', { r, n })))
   }
   top.append(el('span', 'flex-1'))
   top.append(button('✕', close, 'w-8 h-8 rounded-lg hover:bg-gray-200'))

@@ -165,7 +165,7 @@ export function initVis(rootEl, o) {
   top.className = 'absolute top-2 right-2 flex items-center gap-2 z-10'
   const showBox = document.createElement('label')
   showBox.className = 'flex items-center gap-1 px-2 h-9 border border-gray-500 rounded-lg bg-white text-sm'
-  showBox.title = t('How long each note is shown, counted from its start. Leave empty for automatic: until the note decays to 1/4 of its loudness')
+  showBox.title = t('How long each note is shown, counted from its start, never shorter than its written duration. Leave empty for automatic: until the note decays to 1/4 of its loudness')
   const input = document.createElement('input')
   // 用文本框而不是 type=number：数字框在 Firefox 等浏览器里自带上下箭头。inputmode 让手机弹数字键盘
   input.type = 'text'

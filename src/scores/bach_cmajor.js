@@ -2,7 +2,7 @@
 
 let base_freq = 261.63
 let beat_duration = 0.2
-let beats_per_bar = 16 // 每小节几拍，练习页按小节截片段用
+let beats_per_bar = 16 // the practice page starts excerpts at bar lines
 let edo = null
 
 let attack_beats = 0.01
