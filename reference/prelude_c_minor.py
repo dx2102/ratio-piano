@@ -27,7 +27,7 @@ piano = {1: 1}
 def build_wavetable():
     # build a wavetable of a single cycle
     duration = 1 / base_freq
-    t = np.linspace(0, duration, 2000, endpoint=False)  # 不含终点：终点就是下一个周期的第 0 个点
+    t = np.linspace(0, duration, 2000, endpoint=False)  # no endpoint: the endpoint is point 0 of the next period
     wave = 0 * t
     for harmonic, amp0 in piano.items():
         wave += (1 / harmonic ** 0.1) * amp0 * (
@@ -81,7 +81,7 @@ plt.plot(wavetable1)
 plt.show()
 
 # %%
-# === 预计算衰减包络（在 render 外部，全局只算一次）===
+# === Precompute the decay envelope (outside render, once for everything) ===
 MAX_DURATION_SEC = 4.0
 _decay_len = int(sample_rate * MAX_DURATION_SEC)
 _decay_envelope = 0.02 ** np.linspace(0, MAX_DURATION_SEC, _decay_len, endpoint=False)  # shape: (_decay_len,
@@ -133,24 +133,24 @@ def render(song):
 
                 n_samples = int(sample_rate * note_duration)
 
-                # === 快速波表查表：用整数索引代替 np.interp ===
+                # === Fast wavetable lookup: integer indexing instead of np.interp ===
                 samples_per_cycle = sample_rate / freq
-                # 每个采样点对应波表中的哪个位置（浮点）
+                # position in the wavetable for each sample (float)
                 phase = np.arange(n_samples) % samples_per_cycle
-                # 映射到波表索引（线性插值版本）
+                # map to wavetable indices (linear interpolation version)
                 idx_f = phase * (WAVETABLE_LEN / samples_per_cycle)
                 idx0 = idx_f.astype(np.int32) % WAVETABLE_LEN
                 idx1 = (idx0 + 1) % WAVETABLE_LEN
                 frac = idx_f - np.floor(idx_f)
                 wave = wavetable[idx0] + frac * (wavetable[idx1] - wavetable[idx0])
 
-                # === 用预计算的衰减包络（切片，无额外分配）===
+                # === Use the precomputed decay envelope (a slice, no extra allocation) ===
                 wave *= _decay_envelope[:n_samples]
 
                 wave[:50] *= np.linspace(0, 1, 50)
                 wave[-1000:] *= np.linspace(1, 0, 1000)
 
-                # === 强调节拍 ===
+                # === Accented beats ===
                 if dist_multiple(now / beat_duration, 8) <= 0.01:
                     wave *= 1.5
                 elif dist_multiple(now / beat_duration, 4) <= 0.01:

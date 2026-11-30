@@ -24,6 +24,6 @@ for (const name of names) {
     const r = await renderScore(forceTuning(vars, edo))
     const blob = wav ? encodeWav(r.audio) : await encodeMp3(r.audio)
     writeFileSync(new URL(`${name}-${tag}.${ext}`, out), Buffer.from(await blob.arrayBuffer()))
-    console.log(`${name}-${tag}.${ext}  ${r.seconds.toFixed(1)} 秒，${r.noteCount} 个音，渲染加编码 ${((performance.now() - t0) / 1000).toFixed(1)} 秒`)
+    console.log(`${name}-${tag}.${ext}  ${r.seconds.toFixed(1)} s, ${r.noteCount} notes, render and encode ${((performance.now() - t0) / 1000).toFixed(1)} s`)
   }
 }
