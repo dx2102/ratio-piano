@@ -1,5 +1,5 @@
-// 练习页：盖在编辑器上面的一层全屏界面。出题和判分在 quiz.js，这里只管界面、设置和放音。
-// 设置（题型、从哪里抽、几拍、平均律的 N、聚焦）存在 localStorage，下次打开还在
+// Practice page: a full-screen layer over the editor. Questions and grading are in quiz.js; this file handles the UI, settings and playback.
+// Settings (question type, source, beats, N of the equal temperament, focus) are kept in localStorage for next time
 import { renderScore, SR } from './engine.js'
 import { DEMOS } from './demos.js'
 import { listProjects } from './db.js'
@@ -13,7 +13,7 @@ const BTN = 'px-3 py-1 shrink-0 whitespace-nowrap border border-gray-500 rounded
 const FADE = 0.01
 const SETTINGS_KEY = 'ratio-music-practice'
 
-// 最难的 7/5 vs 45/32 放在最后
+// The hardest one, 7/5 vs 45/32, goes last
 const TYPES = ['edo', 'second', 'tritone25', 'seventh', 'common', 'label', 'tritone45']
 const ID_TYPES = ['second', 'tritone25', 'seventh', 'tritone45']
 const TYPE_NAMES = {
@@ -30,23 +30,23 @@ const settings = Object.assign(
   { type: 'edo', source: 'demos', beats: 16, edos: '12', focus: false },
   JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'),
 )
-if (!TYPES.includes(settings.type)) settings.type = settings.type === 'tritone' ? 'tritone25' : 'edo' // 旧版本存的题型
+if (!TYPES.includes(settings.type)) settings.type = settings.type === 'tritone' ? 'tritone25' : 'edo' // question type saved by an older version
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
 
 let root = null
-let q = null // 当前题目
-let audios = [] // 和 q.options 对应的片段音频；标注题只有一个，是转写原版
-let focusAudios = [] // 辨认题的聚焦和弦
+let q = null // current question
+let audios = [] // excerpt audio for each of q.options; the labeling question has only one, the original transcription
+let focusAudios = [] // focus chords for the identify questions
 let gain = 1
 let chosen = null
 let busy = false
-let again = false // 渲染途中改了设置，渲染完要按新设置重新出题
+let again = false // settings changed during a render; make a new question with the new settings when it finishes
 let message = ''
-let myScores = [] // 我的乐谱 [{ id, name, code }]，每次打开练习页时刷新
-const pieceCache = new Map() // 乐谱代码 → loadPiece 的结果
+let myScores = [] // my scores [{ id, name, code }], refreshed each time the practice page opens
+const pieceCache = new Map() // maps score code to the result of loadPiece
 const score = Object.fromEntries(TYPES.map((k) => [k, [0, 0]]))
-let labelInputs = [] // 标注题输入框里的文字
-let labelResult = null // 标注题是否已经提交（提交后揭晓转写和最简单的写法，输入框仍可改）
+let labelInputs = [] // text in the labeling question inputs
+let labelResult = null // whether the labeling question was submitted (submitting reveals the transcription and the simplest choice; the inputs stay editable)
 
 let ctx = null
 let playing = null // { src, g, t0, dur }
@@ -63,12 +63,12 @@ const button = (text, fn, cls = BTN) => {
   return b
 }
 const fmtSec = (s) => s.toFixed(1) + 's'
-// 列表的分隔符跟着界面语言走：中文用全角逗号和分号
+// List separators follow the UI language: Chinese uses full-width commas and semicolons
 const list = (xs) => xs.join(t(', '))
-// 候选连成“a, b or c”（中文“a、b 或 c”）：比例本身带斜杠，用 / 连起来分不清
+// Join candidates as "a, b or c" (in Chinese, with the Chinese enumeration comma and word for "or"). The ratios contain slashes, so joining them with / is hard to read
 const orList = (xs) => t('{a} or {b}', { a: xs.slice(0, -1).join(getLang() === 'zh' ? '、' : ', '), b: xs.at(-1) })
 
-// ---------- 放音 ----------
+// ---------- Playback ----------
 
 function stop() {
   if (!playing) return
@@ -81,7 +81,7 @@ function stop() {
   playing = null
 }
 
-// k 是音量系数：同一道题的几个版本用同一个系数，免得响度差别泄露答案
+// k is the gain factor: all versions of a question use the same one, so loudness differences do not give away the answer
 function playAudio(a, k = gain) {
   stop()
   if (!a) return
@@ -109,13 +109,13 @@ const peakGain = (list) => {
   return peak > 0 ? 0.9 / peak : 0
 }
 
-// 辨认题：i 为 -1 是谜题版，0… 是各个候选；打开聚焦时放的是拉长的和弦
+// Identify questions: i = -1 is the mystery version, 0 and up are the candidates. With focus on, the held chords are played
 function playOption(i) {
   const list = settings.focus && focusAudios.length ? focusAudios : audios
   playAudio(i < 0 ? list[q.answer] : list[i])
 }
 
-// ---------- 抽题的来源 ----------
+// ---------- Question source ----------
 
 function piecesFor(source) {
   let list
@@ -128,7 +128,7 @@ function piecesFor(source) {
       try {
         pieceCache.set(d.code, loadPiece(d))
       } catch {
-        pieceCache.set(d.code, null) // 跑不起来的乐谱（比如写到一半的）跳过
+        pieceCache.set(d.code, null) // skip scores that do not run (for example ones still being written)
       }
     }
     const pc = pieceCache.get(d.code)
@@ -137,7 +137,7 @@ function piecesFor(source) {
   return out
 }
 
-// ---------- 出题 ----------
+// ---------- Making questions ----------
 
 function makeQuestion(pieces) {
   const beats = Math.max(1, Math.round(settings.beats) || 16)
@@ -178,7 +178,7 @@ async function next() {
     } else {
       out.push((await renderScore(nq.piece.vars, nq.clip)).audio)
     }
-    if (again || settings.type !== type) return // 渲染途中改了设置，这道题作废，finally 里重新出题
+    if (again || settings.type !== type) return // settings changed during the render: drop this question, finally makes a new one
     gain = peakGain([...out, ...focus])
     audios = out
     focusAudios = focus
@@ -204,7 +204,7 @@ function answer(i) {
   draw()
 }
 
-// ---------- 画界面 ----------
+// ---------- Drawing ----------
 
 function issueText(c) {
   let s = t('with {a}: {iv}', { a: fmtRatio(c.with), iv: fmtRatio(c.interval) })
@@ -243,7 +243,7 @@ function drawEdo(box) {
   if (chosen != null) verdict(box, chosen === q.answer, t('Just intonation was {x}.', { x: 'AB'[q.answer] }))
 }
 
-// 属七题的候选后面注明它相对属音 3/2 是几，比如“27/20（3/2 上方 9/5）”。不写 F、G：主音不一定是 C
+// In the seventh question, each candidate also shows its ratio above 3/2, like "27/20 (9/5 above 3/2)". No F or G, since the tonic is not always C
 const longLabel = (o) => (o.aboveG ? t('{r} ({s} above 3/2)', { r: o.label, s: o.aboveG }) : o.label)
 
 function drawIdentify(box) {
@@ -283,7 +283,7 @@ function drawCommon(box) {
   box.append(el('p', 'text-sm', t('In the transcription: {w}', { w: list(q.written) })))
 }
 
-// 标注题：输入框改动时只更新下面的状态，不重画整个界面，免得输入框失去焦点
+// Labeling question: changing an input only updates the status below instead of redrawing everything, so the input keeps focus
 function drawLabel(box) {
   box.append(el('p', 'mb-1', t('Give a ratio to each marked note. Each ratio must round to the same note in 12-tone equal temperament, so the melody stays the same. Try to make the ratios with the surrounding notes as simple as you can.')))
   box.append(el('p', 'mb-3 text-sm text-gray-500', t('Every note of that pitch in the excerpt gets your ratio (octaves are kept). Ratios are relative to the tonic, for example 10/9.')))
@@ -293,7 +293,7 @@ function drawLabel(box) {
     if (r != null && semitoneOf(r) === s.semitone) return r
     return null
   })
-  // 提交只是揭晓转写和最简单的写法；之后还能接着改，“你的”那一行跟着更新
+  // Submitting only reveals the transcription and the simplest choice. You can keep editing, and the "Yours" row follows
   const yours = { score: el('span', 'text-right'), ratios: el('span', '') }
   const refresh = () => {
     q.slots.forEach((s, i) => {
@@ -309,7 +309,7 @@ function drawLabel(box) {
     yours.score.textContent = ready ? labelScore(q, choice).toFixed(1) : '-'
     yours.ratios.textContent = ready ? choice.map(fmtRatio).join('  ') : ''
   }
-  // 几行输入用表格对齐：说明文字一列（不折行），输入框一列，提示一列
+  // Align the rows with a grid: one column for the label (no wrapping), one for the input, one for the hint
   const grid = el('div', 'grid items-center gap-x-3 gap-y-2 mb-2')
   grid.style.gridTemplateColumns = 'max-content max-content 1fr'
   q.slots.forEach((s, i) => {
@@ -357,8 +357,8 @@ function drawLabel(box) {
   refresh()
 }
 
-// 进度条：灰底、黑色播放头，红线标出题目关心的音，灰线标出两版都一样的音（共同音题）。
-// 打开聚焦时放的是拉长的和弦，不是片段：加粗聚焦的那一处，不画播放头
+// Progress bar: gray background, black playhead, red marks for the notes the question is about, gray marks for notes that are the same in both versions (common-tone question).
+// With focus on, the held chord plays instead of the excerpt: the focused mark is drawn bold and the playhead is hidden
 const focusing = () => settings.focus && focusAudios.length > 0
 let head = null
 function drawBar(box) {
@@ -483,7 +483,7 @@ function draw() {
   if (chosen != null || labelResult) box.append(button(t('Next'), next, BTN + ' mt-4'))
 }
 
-// 快捷键：数字键播放（辨认题里 0 是谜题版），Enter 答完后下一题，Esc 关闭。在输入框里打字时不管
+// Shortcuts: number keys play (0 is the mystery version in identify questions), Enter goes to the next question after answering, Esc closes. Ignored while typing in an input
 function onKey(e) {
   if (root.style.display === 'none' || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') {
@@ -491,7 +491,7 @@ function onKey(e) {
     return
   }
   const n = Number(e.key)
-  if (q && /^[0-9]$/.test(e.key)) { // 不能只看 Number(e.key)：空格转成数字也是 0，会被当成 0 键放谜题版
+  if (q && /^[0-9]$/.test(e.key)) { // Number(e.key) alone is not enough: a space converts to 0 and would play the mystery version
     if (ID_TYPES.includes(q.type)) {
       if (n === 0) playOption(-1)
       else if (n <= q.options.length) playOption(n - 1)
@@ -513,10 +513,10 @@ export function initPractice(rootEl) {
   document.addEventListener('keydown', onKey)
   barLoop()
   return async function open() {
-    document.activeElement?.blur() // 编辑器还有焦点的话，在练习页里按键会悄悄打进下面的乐谱
+    document.activeElement?.blur() // if the editor still has focus, keys pressed on the practice page would silently go into the score below
     root.style.display = 'flex'
     myScores = (await listProjects()).map((p) => ({ id: 'p' + p.id, name: p.name, code: p.code }))
-    // 上次选的单独一首乐谱已经删掉了：退回所有示例，不然下拉框显示第一项、下面却报没有能播放的乐谱
+    // The single score chosen last time was deleted: fall back to all examples. Otherwise the dropdown shows the first option while the page says no score can be played
     if (settings.source.startsWith('one:') && ![...DEMOS, ...myScores].some((d) => 'one:' + d.id === settings.source)) {
       settings.source = 'demos'
       saveSettings()

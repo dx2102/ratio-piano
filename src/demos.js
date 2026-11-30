@@ -6,8 +6,8 @@ import zeldaLullaby from './scores/zelda_lullaby.js?raw'
 import wetHands from './scores/wet_hands.js?raw'
 import cerebrawl from './scores/cerebrawl.js?raw'
 
-// 示例乐谱，📚 页签和练习页共用。id 不随界面语言变，练习页用它当键。
-// name 用 getter 现翻译：模块导入早于 main.js 里的 initLang，导入时就翻译会永远是默认语言
+// Demo scores, shared by the Examples folder in the sidebar and the practice page. The id does not change with the UI language; the practice page uses it as a key.
+// name is a getter that translates on access: modules are imported before initLang runs in main.js, so translating at import time would always give the default language
 const demo = (id, key, code) => ({ id, code, get name() { return t(key) } })
 
 export const DEMOS = [

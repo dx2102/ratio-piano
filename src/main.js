@@ -128,7 +128,7 @@ function fmtClock(s) {
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
 }
 
-// 文件树（嵌套文件夹、示例文件夹、拖动、右键 / 长按菜单）在 files.js
+// File tree (nested folders, Examples folder, dragging, context and long press menu) is in files.js
 const files = initFileTree({
   list: $('file-list'),
   menu: $('ctxmenu'),
@@ -137,7 +137,7 @@ const files = initFileTree({
   openProject,
   openDemo,
   fmtAgo,
-  // 删掉的是正在编辑的乐谱：打开最近的另一首，一首都不剩就新建一首
+  // The deleted score was open: open the most recent other score, or create one if none are left
   onDeleted: async (id) => {
     if (id !== currentId) return
     const rest = await listProjects()
@@ -216,8 +216,8 @@ function syncPlayBtn() {
   $('btn-play').disabled = !player.hasAudio()
 }
 
-// 乐谱代码在主线程里同步执行，写出死循环时标签页会卡死。执行前在 localStorage 里留个标记、跑完清掉；
-// 下次打开页面时标记还在，说明上次没跑完，就先不自动渲染（启动时和鼠标移到顶栏时），等用户手动渲染
+// Score code runs synchronously on the main thread, so an infinite loop freezes the tab. Set a flag in localStorage before running it and clear it afterwards.
+// If the flag is still there on the next page load, the last run never finished, so skip auto-render (on startup and when hovering the top bar) until the user renders by hand
 const RUN_FLAG = 'ratio-music-running'
 let autoRenderPaused = localStorage.getItem(RUN_FLAG) != null
 function runGuarded(code) {
@@ -229,13 +229,13 @@ function runGuarded(code) {
   }
 }
 
-// 乐谱里第 part 声部第 item 项在编辑器里的范围，找不到返回 null
+// Editor range of item `item` in part `part`, or null if not found
 function itemRange(code, part, item) {
   const locs = songLocations(code)
   return (locs && locs[part] && locs[part][item]) || null
 }
 
-// 在编辑器里标出出错的范围并滚过去，返回错误所在的行号
+// Mark the error range in the editor and scroll to it. Returns the line number of the error
 function markError(from, to, message) {
   const doc = editor.state.doc
   from = Math.min(from, doc.length)
@@ -245,7 +245,7 @@ function markError(from, to, message) {
   return doc.lineAt(from).number
 }
 
-// auto 为 true 表示是自动触发的（启动时、鼠标移到顶栏），上次乐谱没跑完时不自动渲染
+// auto is true for automatic renders (on startup, hovering the top bar). Those are skipped if the last score run did not finish
 async function doRender(auto = false) {
   if (rendering) return
   if (auto && autoRenderPaused) {
@@ -295,14 +295,14 @@ async function doRender(auto = false) {
     const dt = ((performance.now() - t0) / 1000).toFixed(2)
     const range = e?.part != null ? itemRange(code, e.part, e.item) : null
     if (e instanceof SyntaxError && typeof e.pos === 'number') {
-      // acorn 的消息末尾带“(行:列)”，行号已经写在前面了，去掉
+      // acorn adds "(line:column)" at the end of the message. The line is already shown in front, so drop it
       const msg = e.message.replace(/\s*\(\d+:\d+\)$/, '')
       const ln = editor.state.doc.lineAt(Math.min(e.pos, editor.state.doc.length))
       const line = markError(ln.from, ln.to, msg)
       editor.dispatch({ selection: { anchor: Math.min(e.pos, editor.state.doc.length) } })
       setStatus('✗ ' + dt + 's', t('Syntax error on line {n}: ', { n: line }) + msg)
     } else if (range) {
-      // 乐谱里某一项出错（engine.js 的 itemError）：标出那一项，提示行号
+      // Error in one item of the score (itemError in engine.js): mark that item and show its line
       const line = markError(range[0], range[1], e.message)
       setStatus('✗ ' + dt + 's', t('Line {n}: ', { n: line }) + e.message)
     } else {
@@ -349,7 +349,7 @@ $('btn-newfolder').onclick = () => files.newFolder()
 $('btn-new').onpointerdown = async (e) => {
   if (e.button !== 0) return
   await saveCurrent()
-  // 新乐谱放进当前乐谱所在的文件夹
+  // New scores go into the folder of the current score
   const p = { name: t('Untitled'), code: twinkleTemplate, mtime: Date.now() }
   const folder = files.currentFolder()
   if (folder) p.folder = folder
@@ -461,7 +461,7 @@ async function exportName() {
   return (name || t('Untitled')).replace(/[/\\:*?"<>|]/g, '-')
 }
 
-// 等正在进行的渲染（比如鼠标移到顶栏触发的）结束，代码改过就重新渲染。成功返回 true
+// Wait for a render in progress (for example one started by hovering the top bar) to finish, and render again if the code changed. Returns true on success
 async function ensureRendered() {
   while (rendering) await new Promise((r) => setTimeout(r, 50))
   if (dirty || !lastRender) await doRender()
@@ -585,7 +585,7 @@ function uiLoop() {
 uiLoop()
 
 setWaveMode(settings.waveMode)
-// 自动保存要等 400 毫秒，关页面时浏览器不等异步的 saveCurrent 写完；切到后台（换标签页、手机切应用）时也存一次
+// Autosave waits 400 ms, and the browser does not wait for the async saveCurrent when the page closes. Also save when the page goes to the background (switching tabs or apps)
 window.addEventListener('beforeunload', saveCurrent)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveCurrent()
@@ -593,7 +593,7 @@ document.addEventListener('visibilitychange', () => {
 
 init().then(() => doRender(true))
 
-// 调试用的接口只在开发模式（npx vite）里挂，打包出去的版本没有
+// Debug hooks only in dev mode (npx vite), not in the built page
 if (import.meta.env.DEV) {
   window.__render = doRender
   window.__schedule = () => playSchedule

@@ -1,12 +1,12 @@
-// 对每个写成 9/8 或 10/9 的二级音，比较两种写法：谁有狼音程、谁和附近的音合计更简单、有没有谁对附近每个音都不更复杂。
-// 用来检查“换成 10/9 能消掉狼音程，但别的音程变复杂”这种情况有没有、有多少。
-// 用法：node scripts/analyze_complexity.mjs > analysis/second-degree-complexity.md
+// For every second degree written as 9/8 or 10/9, compare the two spellings: which has wolf intervals, which is simpler in total with the nearby notes, and whether one is no more complex with every nearby note.
+// Checks whether, and how often, switching to 10/9 removes a wolf but makes other intervals more complex.
+// Usage: node scripts/analyze_complexity.mjs > analysis/second-degree-complexity.md
 //
-// 简单程度：两个音的实际比例（不移八度，2 也算）化成最简分数 p/q，取 log2(p × q)，越小越简单（Tenney 高度）。
-// 和练习页、可视化判断“太复杂”用的是同一个 p × q。例：3/2 → 2.58，6/5 → 4.91，32/27 → 9.75，40/27 → 10.08。
-// 每个二级音和三类音比较：同按的音、余音（定义同 quiz.js）、旋律上前后相邻的音（同一声部的上一个和下一个音）。
-// 搭档本身也是二级音的不比：只改这一个 D、别的 D 不动的话，D 和 D 之间会多出一个 81/80，结论会偏向原来的选择。
-// 等于假设同一处的 D 一起改。两个声部 D 写得不一样的地方，analyze_second.mjs 的结果里能看到
+// Simplicity: reduce the actual ratio of two notes (no octave reduction, the 2s count) to lowest terms p/q and take log2(p*q); smaller is simpler (Tenney height).
+// This is the same p*q the practice page and the visualization use for "too complex". Examples: 3/2 is 2.58, 6/5 is 4.91, 32/27 is 9.75, 40/27 is 10.08.
+// Each second degree is compared with three kinds of notes: held together, ringing (defined as in quiz.js), and its melodic neighbors (the previous and next note in the same part).
+// Partners that are themselves second degrees are skipped: changing only this D and not the other D would add an 81/80 between them and bias the result toward the original choice.
+// This amounts to assuming the Ds at the same spot change together. Places where two parts spell D differently show up in the output of analyze_second.mjs
 import { readFileSync, readdirSync } from 'node:fs'
 import { songLocations } from '../src/engine.js'
 import { loadPiece, overlapping, heldTogether, wolfBetween, octaveReduce, cents, fmtRatio, toFraction } from '../src/quiz.js'
@@ -20,7 +20,7 @@ export function complexity(x) {
   return Math.log2(p * q)
 }
 
-// 旋律上前后相邻的音：同一声部里开始时间紧挨着的上一个和下一个音（和弦的话取整个和弦）
+// Melodic neighbors: the previous and next note in the same part by start time (for a chord, the whole chord)
 function neighbors(pc, n) {
   const mine = pc.notes.filter((m) => m.part === n.part && m.item !== n.item)
   const prevT = Math.max(...mine.filter((m) => m.t0 < n.t0 - 1e-6).map((m) => m.t0))
@@ -40,7 +40,7 @@ for (const f of files) {
     if (!same(r, NINE) && !same(r, TEN)) continue
     const oct = n.ratio / r
     const ov = overlapping(pc.notes, n)
-    // 同一个音高只算一次；同按优先于余音
+    // One per pitch; held together wins over ringing
     const partners = new Map()
     const isSecond = (m) => same(octaveReduce(m.ratio), NINE) || same(octaveReduce(m.ratio), TEN)
     for (const m of ov) {
@@ -59,12 +59,12 @@ for (const f of files) {
       const i10 = TEN * oct / p.ratio
       return {
         ...p, i9, i10,
-        d: complexity(i10) - complexity(i9), // 正数：换成 10/9 后这个音程变复杂
+        d: complexity(i10) - complexity(i9), // positive: this interval gets more complex with 10/9
         wolf9: p.kind !== '旋律' && !!wolfBetween(NINE * oct, p.ratio),
         wolf10: p.kind !== '旋律' && !!wolfBetween(TEN * oct, p.ratio),
       }
     })
-    // 前后 2 秒内别的二级音各写成什么：上面比较时没算它们，但换写法会让同一个 D 在和弦交替时移动一个音差
+    // How the other second degrees within 2 seconds are written. They are not part of the comparison above, but changing the spelling makes the same D move by a comma as the chords alternate
     const nearD = pc.notes.filter((m) => m !== n && isSecond(m) && Math.abs(m.t0 - n.t0) <= 2)
     const near9 = nearD.filter((m) => same(octaveReduce(m.ratio), NINE)).length
     const near10 = nearD.length - near9
@@ -83,7 +83,7 @@ const f1 = (x) => (x > 0 ? '+' : '') + x.toFixed(1)
 const up = (x) => (x >= 1 ? x : 1 / x)
 const pairText = (p) => `${p.kind} ${fmtRatio(p.ratio)}：${fmtRatio(up(p.i9))}→${fmtRatio(up(p.i10))}（${f1(p.d)}）${p.wolf9 ? '［9/8 狼］' : ''}${p.wolf10 ? '［10/9 狼］' : ''}`
 
-// 三个比较，各分几类
+// Three comparisons, each sorted into a few categories
 for (const r of rows) {
   const ds = r.pairs.map((p) => p.d)
   r.dom = !ds.some((d) => Math.abs(d) > EPS) ? '没有可比的音'
@@ -129,7 +129,7 @@ for (const p of [...new Set(rows.map((r) => r.piece))]) {
   console.log(`| ${p} | ${doms.map(cell).join(' | ')} |`)
 }
 
-// 明细：同一首、同一行、同一声部、同一组附近的音合并成一条；mark 返回 true 的行加 ⚠️
+// Details: rows with the same piece, line, part and set of nearby notes are merged into one; rows where mark returns true get a warning sign
 function table(title, note, rs, mark) {
   console.log(`\n## ${title}\n`)
   if (note) console.log(note + '\n')
@@ -159,7 +159,7 @@ table('四、其余互有胜负的（10/9 消不掉狼，或者两边都没狼�
   rows.filter((r) => r.dom === '互有胜负' && !r.pairs.some((p) => p.wolf9 && !p.wolf10)),
   (r) => r.simpler !== '一样' && r.simpler !== r.chose)
 
-// 用“合计更简单的那个”去猜转写里的选择，看能猜对多少
+// Guess the choice in the transcription with "whichever is simpler in total" and see how often it is right
 console.log('\n## 用合计复杂度预测转写里的选择\n')
 console.log('| 曲子 | 猜对 | 猜错 | 两种一样 |')
 console.log('|---|---|---|---|')

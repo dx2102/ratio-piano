@@ -4,11 +4,11 @@ import { t } from './i18n.js'
 export const SR = 44100
 const WT_LEN = 2000
 
-// 纯粹的傅里叶求和：wavetable[i] = Σ partials[h] * sin(2π h i / N)，不做任何隐藏缩放。
-// 表里是一个周期的 N 个点，不含终点（相位 2π），播放时 padWt 在末尾补回第 0 个点，正好接上下一个周期。
-// 以前除的是 N - 1（来自 Python 原版 np.linspace 默认含终点），最后一个点和补回的点都是相位 0，
-// 每个周期末尾卡住一小段，多出约 -60 dB 的高次泛音，低音区的段落里可能听得出颗粒感。音高一直是准的。
-// 谁的曲子需要谐波衰减（比如 1/h^0.1），自己在算 partials 字典时显式乘上去。
+// Plain Fourier sum: wavetable[i] = sum over h of partials[h] * sin(2*pi*h*i / N), with no hidden scaling.
+// The table holds N points of one period without the endpoint (phase 2*pi). padWt appends point 0 at the end, so playback wraps into the next period.
+// This used to divide by N - 1 (from np.linspace in the original Python, which includes the endpoint), so the last point and the appended point were both phase 0.
+// Each period then paused briefly at its end, adding high harmonics around -60 dB that may sound grainy in low passages. The pitch was always correct.
+// Scores that want the harmonics to fall off (for example 1/h^0.1) multiply that into their partials themselves.
 export function buildWavetable(partials) {
   const w = new Float64Array(WT_LEN)
   for (const k in partials) {
@@ -38,10 +38,10 @@ export function toEdo(part, edo) {
   })
 }
 
-// 曲中切换律制：声部里写 { edo: 12 }，之后的音取整到 12 平均律；{ edo: null } 切回纯律。只管所在的声部
+// Switching tuning inside a part: { edo: 12 } rounds the following notes to 12-TET, { edo: null } switches back to just intonation. Affects only its own part
 const isTuningMark = (it) => it !== null && typeof it === 'object' && !Array.isArray(it) && 'edo' in it
 
-// 去掉所有切换标记，整首用同一种律制（edo 为 null 是纯律）。练习页和批量导出做对比版本时用
+// Remove all tuning marks so the whole piece uses one tuning (edo null means just intonation). Used for comparison versions on the practice page and in batch export
 export function forceTuning(vars, edo) {
   return { ...vars, edo, song: vars.song.map((part) => part.filter((it) => !isTuningMark(it))) }
 }
@@ -121,7 +121,7 @@ function distMultiple(x, n) {
   return Math.min(r, n - r)
 }
 
-// 乐谱里某一项出错：错误上带着声部和项的编号，界面用 songLocations 换成行号，在编辑器里标出那一项
+// An error in one item of the score. It carries the part and item index, so the UI can map it to a line with songLocations and mark that item in the editor
 function itemError(message, part, item) {
   const e = new Error(message)
   e.part = part
@@ -243,14 +243,14 @@ function scoreOptions(vars) {
   }
 }
 
-// 只排出音符表、不合成音频。每个音符带 part / item / k（和弦里第几个）/ ratio / start（采样点）/ dur（秒）/
-// edo（这个音按几平均律取整，null 是纯律）
+// Plan the notes without synthesizing audio. Each note has part / item / k (index within a chord) / ratio / start (in samples) / dur (seconds) /
+// edo (the equal temperament it is rounded to, null for just intonation)
 export function planScore(vars) {
   return planNotes(vars.song, scoreOptions(vars).plan).notes
 }
 
-// clip = [t0, t1]（秒）时只渲染这段时间里的音符，并把 t0 平移到开头，练习页截取片段用。
-// 开始得比 t0 早、乐谱时值还没结束的音也放：从 t0 那一刻接着响，不重新起音（和 quiz.js 的 notesIn 一致）
+// With clip = [t0, t1] (seconds), render only the notes in that span and shift t0 to the start. Used for practice page excerpts.
+// Notes that start before t0 and are still within their written duration are included: they continue from t0 without a new attack (same rule as notesIn in quiz.js)
 export async function renderScore(vars, clip = null) {
   const { beat, decayBeats, release, decayPerSec, attack, plan: opt } = scoreOptions(vars)
 
@@ -262,11 +262,11 @@ export async function renderScore(vars, clip = null) {
   if (clip) {
     const s0 = Math.floor(clip[0] * SR)
     const s1 = Math.floor(clip[1] * SR)
-    const tol = SR * 1e-3 // 和 quiz.js 的 EPS 一样是 1 毫秒：刚好在小节线上结束的音不算跨进来
+    const tol = SR * 1e-3 // 1 ms, the same as EPS in quiz.js: a note that ends exactly on the bar line does not count as carried in
     plan.notes = plan.notes.filter((n) => n.start < s1 - tol && n.start + n.dur * SR > s0 + tol)
       .map((n) => ({ ...n, start: n.start - s0 }))
     plan.rests = []
-    // 长余音的曲子（比如 Wet Hands）尾巴很长，片段最多比 clip 多 1.5 秒，靠末尾淡出收掉
+    // Pieces with long ringing (such as Wet Hands) have long tails. An excerpt is at most 1.5 s longer than the clip and fades out at the end
     let end = 0
     for (const n of plan.notes) end = Math.max(end, n.start + n.nSamp)
     plan.total = Math.min(end + Math.floor(SR * 0.5), s1 - s0 + Math.floor(SR * 1.5))
@@ -286,7 +286,7 @@ export async function renderScore(vars, clip = null) {
       const start = nt.start
       const acc = nt.gain
       const n = Math.min(nt.nSamp, audio.length - start)
-      // 片段开头之前就开始的音（start 是负数）：跳过前面那段，相位和包络都从片段开头那一刻接上
+      // Notes that started before the excerpt (negative start): skip the part before it, so phase and envelope pick up from the start of the excerpt
       const skip = Math.max(0, -start)
       let ph = (inc * skip) % L
       for (let i = skip; i < n; i++) {

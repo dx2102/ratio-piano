@@ -1,9 +1,9 @@
-// 练习页的出题和判分逻辑，不碰 DOM，可以直接在 node 里测（scripts/test_quiz.mjs）
+// Question making and grading for the practice page. No DOM, so it can be tested in node (scripts/test_quiz.mjs)
 import { runUserCode, planScore, forceTuning, SR } from './engine.js'
 
-// ---------- 比例的小工具 ----------
+// ---------- Ratio helpers ----------
 
-// 乐谱里的比例算出来是浮点数，用连分数还原成分数。乐谱里的分母都不大，maxDen 足够
+// Ratios in a score are computed as floats; recover the fraction with continued fractions. Denominators in scores are small, so maxDen is plenty
 export function toFraction(x, maxDen = 100000) {
   let [h0, h1, k0, k1] = [0, 1, 1, 0]
   let v = x
@@ -23,7 +23,7 @@ export function fmtRatio(x) {
   return b === 1 ? String(a) : a + '/' + b
 }
 
-// 移到 [1, 2) 这个八度里。0（休止符）和负数原样返回，不然下面的循环永远停不下来
+// Move into the octave [1, 2). 0 (a rest) and negative values are returned unchanged, otherwise the loops below would never end
 export function octaveReduce(x) {
   if (!(x > 0) || !isFinite(x)) return x
   while (x >= 2) x /= 2
@@ -33,10 +33,10 @@ export function octaveReduce(x) {
 
 export const cents = (x) => 1200 * Math.log2(x)
 
-// ---------- 狼音程检查 ----------
+// ---------- Wolf intervals ----------
 
-// 和这些纯音程只差不到 WOLF_CENTS 音分、又不相等的，算狼音程。
-// 一个音差（81/80）约 21.5 音分，所以 9/8 和 10/9 选错时能抓到，又不会把 6/5 和 5/4 这种正常的音程混在一起
+// An interval within WOLF_CENTS of one of these pure intervals, but not equal to it, is a wolf.
+// A syntonic comma (81/80) is about 21.5 cents, so a wrong choice between 9/8 and 10/9 is caught, while normal intervals like 6/5 and 5/4 are not confused
 const PURE = [1, 6 / 5, 5 / 4, 4 / 3, 3 / 2, 8 / 5, 5 / 3, 2]
 const WOLF_CENTS = 30
 
@@ -48,8 +48,8 @@ function is5Limit(x) {
   return true
 }
 
-// 两个音之间的音程是不是狼音程；是的话返回 { interval, pure, off }（off 是音分，正数表示比纯音程宽）。
-// 只看只含质数 2、3、5 的音程：含 7 的（比如 7/5）是转写时有意选的，离纯音程远近另有道理，不归这里管
+// Whether the interval between two notes is a wolf. If so, returns { interval, pure, off } (off in cents, positive means wider than pure).
+// Only intervals with primes 2, 3 and 5 are checked: ones with 7 (like 7/5) were chosen on purpose in the transcription, and how far they are from a pure interval is a separate question
 export function wolfBetween(r1, r2) {
   const iv = octaveReduce(Math.max(r1, r2) / Math.min(r1, r2))
   if (!is5Limit(iv)) return null
@@ -61,24 +61,24 @@ export function wolfBetween(r1, r2) {
   return null
 }
 
-// 判断重叠时的容差（秒）。音符开头取整到采样点，会比乐谱上的时间早不到 1/44100 秒，
-// 容差太小的话，前一个音刚好结束也会被算成重叠
+// Tolerance (seconds) for overlap checks. Note starts are floored to samples, so they can be up to 1/44100 s earlier than in the score;
+// with too small a tolerance, a note that has just ended would still count as overlapping
 const EPS = 1e-3
 
-// 和 target 同时发声的音：两个音的“听得见”的时间段有重叠，并且不是它自己。
-// 时间段 [t0, t1] 由 loadPiece 算好：分解和弦里前面的音还在响，所以不能只看乐谱上的时值
+// Notes sounding together with target: their audible spans overlap, and it is not target itself.
+// The span [t0, t1] comes from loadPiece: in a broken chord the earlier notes are still ringing, so the written duration alone is not enough
 export function overlapping(notes, target) {
   return notes.filter((n) => n !== target && n.t0 < target.t1 - EPS && n.t1 > target.t0 + EPS)
 }
 
-// 两个音在乐谱时值上就重叠（同时按着），不算余音
+// The two notes overlap in written duration (held together), not just through ringing
 export function heldTogether(a, b) {
   return a.t0 < b.t0 + b.dur - EPS && a.t0 + a.dur > b.t0 + EPS
 }
 
-// 假设 target 改成比例 ratio，列出它和同时发声的音构成的狼音程，同一个音高只算一次。
-// held 表示两个音在乐谱时值上就重叠（同时按着）；否则只是前面的音的余音还在响，
-// 旋律走得快时余音容易把经过音也算进来，所以界面上只拿 held 的判对错，其余的只作参考
+// If target were changed to ratio, list the wolf intervals it would form with the notes sounding with it, one per pitch.
+// held means the two notes overlap in written duration (held together); otherwise an earlier note is only still ringing.
+// In fast melodies ringing easily pulls in passing notes, so the UI grades only by held pairs and shows the rest for reference
 export function wolvesFor(notes, target, ratio) {
   const byPitch = new Map()
   for (const n of overlapping(notes, target)) {
@@ -92,23 +92,23 @@ export function wolvesFor(notes, target, ratio) {
   return [...byPitch.values()].sort((a, b) => b.held - a.held || a.with - b.with)
 }
 
-// ---------- 太复杂的比例 ----------
+// ---------- Ratios that are too complex ----------
 
-// 音程有多复杂：两个音的实际比例（不移八度，2 也是比例的一部分）化成最简分数 p/q，看 p × q。
-// 超过 COMPLEX_LIMIT 就算太复杂。常用的纯音程大多不超过 240（16/15），狼音程大多远远超过
-// （27/16 是 432，40/27 是 1080，81/80 是 6480），所以狼音程只是“太复杂”的一种。
-// 例外：两个音隔得远时，狼音程会被乘进来的 2 约小，比如狼四度 27/20 高两个八度是 27/5，只有 135，不会被标出来。
-// 可视化只标相邻两个音，这种隔得远的一对本来就很少显示。300 这条线是按 5 首示例的统计定的，不是哪里查来的标准
+// How complex an interval is: reduce the actual ratio of the two notes (no octave reduction, the 2s are part of the ratio) to lowest terms p/q and look at p*q.
+// Above COMPLEX_LIMIT it counts as too complex. Common pure intervals are mostly at most 240 (16/15), wolves mostly far above
+// (27/16 is 432, 40/27 is 1080, 81/80 is 6480), so a wolf is just one kind of "too complex".
+// Exception: when the two notes are far apart, the extra factors of 2 cancel and make a wolf look simple. The wolf fourth 27/20 two octaves up is 27/5, only 135, and is not flagged.
+// The visualization only labels neighboring notes, so such wide pairs rarely show up. The 300 line comes from statistics over the 5 demos, not from any published standard
 export const COMPLEX_LIMIT = 300
 
 export function tooComplex(r1, r2) {
   const interval = Math.max(r1, r2) / Math.min(r1, r2)
   const [p, q] = toFraction(interval)
   if (p * q <= COMPLEX_LIMIT) return null
-  return { interval, nd: p * q, wolf: wolfBetween(r1, r2) } // wolf：离某个纯音程不到 30 音分时，附上差多少
+  return { interval, nd: p * q, wolf: wolfBetween(r1, r2) } // wolf: when within 30 cents of a pure interval, how far off it is
 }
 
-// 假设 target 改成比例 ratio，列出它和同时发声的音之间太复杂的比例，同一个音高只算一次；held 的意思同 wolvesFor
+// If target were changed to ratio, list the too complex ratios with the notes sounding with it, one per pitch. held means the same as in wolvesFor
 export function complexFor(notes, target, ratio) {
   const byPitch = new Map()
   for (const n of overlapping(notes, target)) {
@@ -122,10 +122,10 @@ export function complexFor(notes, target, ratio) {
   return [...byPitch.values()].sort((a, b) => b.held - a.held || a.with - b.with)
 }
 
-// ---------- 曲子和片段 ----------
+// ---------- Pieces and excerpts ----------
 
-// 给每个音算出听得见的时间段 [t0, t1]（秒）：至少是乐谱上的时值；之后按 decay_per_second 衰减，
-// 响度还剩开头的 1/4 以上都算在响（不超过引擎实际渲染的长度）。可视化也用它
+// The audible span [t0, t1] (seconds) of each note: at least the written duration; after that it decays by decay_per_second,
+// and counts as sounding while above 1/4 of its starting loudness (no longer than what the engine renders). The visualization uses it too
 export function withAudibleSpan(notes, decayPerSec = 0.02) {
   const ring = decayPerSec < 1 ? Math.log(0.25) / Math.log(decayPerSec) : Infinity
   return notes.map((n) => {
@@ -134,8 +134,8 @@ export function withAudibleSpan(notes, decayPerSec = 0.02) {
   })
 }
 
-// 预处理一首曲子：跑一遍乐谱代码，拿到变量和音符表。demo 是 { id, name, code }。
-// 乐谱里的律制切换标记一开始就去掉，整首按纯律：去掉标记后 item 的编号会变，后面换音要和这里用同一份 song
+// Preprocess a piece: run the score code once to get its variables and notes. demo is { id, name, code }.
+// Tuning marks are removed up front and the whole piece is just intonation. Removing marks changes item indices, so later note replacement must use this same song
 export function loadPiece(demo) {
   const vars = forceTuning(runUserCode(demo.code), null)
   const notes = withAudibleSpan(planScore(vars), vars.decay_per_second ?? 0.02)
@@ -144,8 +144,8 @@ export function loadPiece(demo) {
   return { demo, vars, notes, end }
 }
 
-// 切出所有长度为 beats 拍、从小节线开始的片段 [起点秒, 终点秒]。
-// 一小节几拍看乐谱里的 beats_per_bar（默认 4），bar_offset 是弱起的拍数（第一个完整小节从第几拍开始）
+// All excerpts [start, end] (seconds) that are beats long and start at a bar line.
+// Beats per bar come from beats_per_bar in the score (default 4); bar_offset is the number of pickup beats (the beat where the first full bar starts)
 export function barWindows(pc, beats) {
   const beat = pc.vars.beat_duration ?? 0.144
   const barLen = (pc.vars.beats_per_bar ?? 4) * beat
@@ -153,20 +153,20 @@ export function barWindows(pc, beats) {
   const len = beats * beat
   const out = []
   for (let t = off; t + len <= pc.end + EPS; t += barLen) out.push([t, t + len])
-  if (!out.length) out.push([0, Math.min(pc.end, len)]) // 整首比片段还短
+  if (!out.length) out.push([0, Math.min(pc.end, len)]) // the whole piece is shorter than an excerpt
   return out
 }
 
-// 片段里听得到的音：在片段里开始的，加上开始得早、乐谱时值跨进片段的（引擎从片段开头接着放，不重新起音，
-// 见 engine.js 的 renderScore）。出题、判分、复杂度都只看这些音，和实际放出来的一致
+// Notes you can hear in an excerpt: those starting inside it, plus earlier ones whose written duration carries into it (the engine continues them from the start of the excerpt
+// without a new attack, see renderScore in engine.js). Questions, grading and complexity all use only these notes, so they match what is played
 export const notesIn = (notes, win) => notes.filter((n) => n.t0 < win[1] - EPS && n.t0 + n.dur > win[0] + EPS)
-// 进度条上的位置（秒，从片段开头算）。跨进片段的音开始得比片段早，画在最左边
+// Position on the progress bar (seconds from the start of the excerpt). Notes carried in from before the excerpt are drawn at the left edge
 const markAt = (n, win) => Math.max(0, n.t0 - win[0])
 const octaveOf = (r) => r / octaveReduce(r)
 const sameClass = (a, b) => Math.abs(cents(octaveReduce(a) / octaveReduce(b))) < 0.5
 const inGroup = (r, group) => group.some((g) => sameClass(r, g))
 
-// 拷贝一份 song，把 notes 里的每个音换成 fn(音) 给的比例（和弦里只换那一个音）
+// Copy song, replacing each note in notes with the ratio fn(note) returns (in a chord, only that one note)
 export function replaceNotes(song, notes, fn) {
   const s = song.map((part) => part.slice())
   for (const n of notes) {
@@ -193,7 +193,7 @@ function shuffle(arr, rnd) {
   return a
 }
 
-// 随机挑曲子和片段（beats 拍长），直到 tryOne 出得了题（返回非空），最多试 tries 次。出不了返回 null
+// Pick random pieces and excerpts (beats long) until tryOne can make a question (returns non-null), at most tries times. Returns null if none works
 function search(pieces, beats, rnd, tryOne, tries = 120) {
   if (!pieces.length) return null
   for (let i = 0; i < tries; i++) {
@@ -205,7 +205,7 @@ function search(pieces, beats, rnd, tryOne, tries = 120) {
   return null
 }
 
-// 一组音在转写里各写成什么、各几次，比如 ['9/8 ×3', '10/9 ×1']（怎么拼接交给界面，中英文的逗号不一样）
+// How the notes are written in the transcription and how many times each, for example 9/8 three times and 10/9 once (joining is left to the UI, since Chinese uses different commas)
 function writtenAs(notes) {
   const m = new Map()
   for (const n of notes) {
@@ -215,7 +215,7 @@ function writtenAs(notes) {
   return [...m].map(([k, v]) => k + ' ×' + v)
 }
 
-// 聚焦用的和弦：目标音（换成 ratio）加上和它同时在响的音（notes 是片段里的音），每个都拉长成 sec 秒，衰减放慢，好听出拍
+// Focus chord: the target note (changed to ratio) plus the notes sounding with it (notes are the notes in the excerpt), each held for sec seconds with slower decay so the beating is easy to hear
 export function focusVars(pc, notes, target, ratio, sec = 3) {
   const beat = pc.vars.beat_duration ?? 0.144
   const others = overlapping(notes, target).filter((n) => !sameClass(n.ratio, target.ratio))
@@ -230,11 +230,11 @@ export function focusVars(pc, notes, target, ratio, sec = 3) {
   }
 }
 
-// ---------- 题型一：纯律还是 N 平均律 ----------
+// ---------- Type 1: just intonation or N-tone equal temperament ----------
 
 export function makeEdo(pieces, beats, edos, rnd = Math.random) {
   return search(pieces, beats, rnd, (pc, win) => {
-    // 只有主音和它的八度时，两个版本完全一样，出不了题（片段很短时会碰到）
+    // With only the tonic and its octaves, both versions are identical and no question can be made (happens with very short excerpts)
     if (!notesIn(pc.notes, win).some((n) => !sameClass(n.ratio, 1))) return null
     const edo = pick(edos, rnd)
     const jiFirst = rnd() < 0.5
@@ -244,11 +244,11 @@ export function makeEdo(pieces, beats, edos, rnd = Math.random) {
   })
 }
 
-// ---------- 题型二到四：辨认谜题版用的是哪个比例 ----------
+// ---------- Types 2 to 4: which ratio does the mystery version use ----------
 
-// 每组候选是同一个音级的几种写法（相对主音）。match 是哪些写法的音可以拿来出题（默认就是候选本身）：
-// 三全音两种题都从写成 7/5、45/32、25/18 的音里出，只是候选不同。7/5 和 45/32 只差 7.7 音分，很难听出来。
-// seventh 只在属音 3/2 同时在响时出，那时四级音的三种写法 4/3、27/20、21/16 正好是属七和弦（根音 3/2）的七音 16/9、9/5、7/4
+// Each group of candidates is several spellings of one scale degree (relative to the tonic). match lists the spellings whose notes can be used (default: the candidates):
+// both tritone types use notes written as 7/5, 45/32 or 25/18, with different candidates. 7/5 and 45/32 are only 7.7 cents apart and very hard to hear.
+// seventh is used only while the dominant 3/2 is sounding; then the spellings 4/3, 27/20 and 21/16 of the fourth degree are the sevenths 16/9, 9/5 and 7/4 of the dominant seventh chord on 3/2
 const TRITONES = [7 / 5, 45 / 32, 25 / 18]
 export const ID_TYPES = {
   second: { group: [9 / 8, 10 / 9] },
@@ -261,8 +261,8 @@ export const ID_TYPES = {
   },
 }
 
-// 片段里属于这一组的音全部换成同一个候选（各自保留八度），出几个版本；随机挑一个当谜题版。
-// 有 needs 的题型（属七）只换满足条件的音：不和 3/2 同时响的四级音不在属七和弦里，保持转写原样
+// Replace every note of the group in the excerpt with the same candidate (each keeps its octave), one version per candidate; one of them is picked at random as the mystery version.
+// Types with needs (the seventh) only replace notes that meet it: a fourth degree not sounding with 3/2 is not in the dominant seventh chord and stays as transcribed
 export function makeIdentify(pieces, beats, type, rnd = Math.random) {
   const spec = ID_TYPES[type]
   return search(pieces, beats, rnd, (pc, win) => {
@@ -277,7 +277,7 @@ export function makeIdentify(pieces, beats, type, rnd = Math.random) {
       return {
         ratio: g,
         label: fmtRatio(g),
-        aboveG: spec.asSeventh ? spec.asSeventh[fmtRatio(g)] : null, // 属七题：这个音相对属音 3/2 是几（16/9、9/5、7/4）
+        aboveG: spec.asSeventh ? spec.asSeventh[fmtRatio(g)] : null, // seventh question: this note's ratio above the dominant 3/2 (16/9, 9/5, 7/4)
         vars: { ...pc.vars, song: replaceNotes(pc.vars.song, members, (n) => g * octaveOf(n.ratio)) },
         focus: focusVars(pc, inWin, target, g * octaveOf(target.ratio)),
         issues: complexFor([...others, target], target, g * octaveOf(target.ratio)),
@@ -287,7 +287,7 @@ export function makeIdentify(pieces, beats, type, rnd = Math.random) {
       type,
       target,
       marks: members.map((n) => markAt(n, win)),
-      targetMark: markAt(target, win), // 聚焦放的是这一处的和弦，进度条上加粗
+      targetMark: markAt(target, win), // focus plays the chord at this note, drawn bold on the progress bar
       written: writtenAs(members),
       options,
       answer: Math.floor(rnd() * options.length),
@@ -295,10 +295,10 @@ export function makeIdentify(pieces, beats, type, rnd = Math.random) {
   })
 }
 
-// ---------- 题型五：共同音有没有挪 ----------
+// ---------- Type 5: did the common tone move ----------
 
-// 片段里挑一个出现至少 3 次、横跨片段一半以上的音级。一版全部写成第一次出现时的比例（不挪），
-// 另一版从中间往后的都乘或除一个音差 81/80（挪了）。问哪一版没挪
+// Pick a pitch class that appears at least 3 times and spans at least half the excerpt. One version writes all of them like the first occurrence (fixed),
+// the other multiplies or divides the ones from the middle on by a syntonic comma 81/80 (moved). The question is which version stays fixed
 export function makeCommonTone(pieces, beats, rnd = Math.random) {
   return search(pieces, beats, rnd, (pc, win) => {
     const inWin = notesIn(pc.notes, win)
@@ -325,9 +325,9 @@ export function makeCommonTone(pieces, beats, rnd = Math.random) {
       type: 'common',
       note: fmtRatio(base),
       comma,
-      marks, // 有一版挪了的位置（进度条上画红线）
-      sameMarks: members.filter((n) => n.t0 < mid).map((n) => markAt(n, win)), // 两版一样的位置（画灰线）
-      moveAt: marks[0], // 第一个被挪的音，不是中点：中点那一刻不一定有音
+      marks, // where one version moved (red marks on the progress bar)
+      sameMarks: members.filter((n) => n.t0 < mid).map((n) => markAt(n, win)), // where both versions are the same (gray marks)
+      moveAt: marks[0], // the first moved note, not the midpoint: there may be no note at the midpoint
       written: writtenAs(members),
       options: fixedFirst ? [fixed, moved] : [moved, fixed],
       answer: fixedFirst ? 0 : 1,
@@ -335,17 +335,17 @@ export function makeCommonTone(pieces, beats, rnd = Math.random) {
   })
 }
 
-// ---------- 题型六：标注题 ----------
+// ---------- Type 6: labeling ----------
 
-// 按 12 平均律的半音分组时，一个八度取 [-50 音分, 1150 音分)，不是 [1, 2)：
-// 35/18、63/32 这种接近 2 的比例取整是主音，要当成比 1 略低的 35/36、63/64，换上去才不会高将近一个八度
+// When grouping by 12-TET semitone, take the octave as [-50 cents, 1150 cents) instead of [1, 2):
+// ratios close to 2 like 35/18 and 63/32 round to the tonic, so treat them as 35/36 and 63/64, slightly below 1. Otherwise the replaced note would be almost an octave too high
 const ST_TOP = 2 ** (11.5 / 12)
 export const stReduce = (r) => { const x = octaveReduce(r); return x >= ST_TOP ? x / 2 : x }
 const stOctave = (r) => r / stReduce(r)
-export const semitoneOf = (r) => Math.round(12 * Math.log2(stReduce(r))) || 0 // || 0：把 -0 变成 0
+export const semitoneOf = (r) => Math.round(12 * Math.log2(stReduce(r))) || 0 // || 0 turns -0 into 0
 
-// 每个音级（12 平均律里的一个半音）可以填的候选：只含质数 2、3、5、7、分子分母都不超过 256 的比例，
-// 按 p × q 从小到大取前几个。用来找“最简单的写法”
+// Candidates for each scale degree (one 12-TET semitone): ratios with only primes 2, 3, 5 and 7, numerator and denominator at most 256,
+// the first few by increasing p*q. Used to find the simplest spelling
 const CANDIDATES = (() => {
   const by = Array.from({ length: 12 }, () => [])
   const smooth = (n) => { for (const p of [2, 3, 5, 7]) while (n % p === 0) n /= p; return n === 1 }
@@ -363,9 +363,9 @@ const CANDIDATES = (() => {
   return by.map((rs) => rs.sort((x, y) => { const [a, b] = toFraction(x), [c, d] = toFraction(y); return a * b - c * d }).slice(0, 6))
 })()
 
-// 片段里和标注的音有关的音对（同时在响）的复杂度合计：实际比例的 log2(p × q)。
-// choice[i] 是第 i 个标注音级填的比例（用 stReduce 移到一个八度里），片段里这个音级的每个音都按它换（保留八度）；
-// choice 为 null 时不换，按转写里每个音实际的写法算
+// Total complexity of the note pairs in the excerpt that involve the labeled notes (sounding together): log2(p*q) of the actual ratio.
+// choice[i] is the ratio given for the i-th labeled degree (moved into one octave with stReduce); every note of that degree in the excerpt is replaced with it (keeping its octave).
+// With choice null nothing is replaced, and each note is scored as written in the transcription
 export function labelScore(q, choice) {
   const map = new Map()
   q.slots.forEach((s, i) => s.members.forEach((n) => map.set(n, choice ? choice[i] * stOctave(n.ratio) : n.ratio)))
@@ -391,7 +391,7 @@ export function labelVars(q, choice) {
   return { ...q.piece.vars, song: replaceNotes(q.piece.vars.song, [...map.keys()], (n) => map.get(n)) }
 }
 
-// 挑 k 个音级让用户填（优先挑 9/8 和 10/9 这种有歧义的），算出转写的复杂度和所有候选组合里最简单的
+// Pick k scale degrees for the user to label (ambiguous ones like 9/8 vs 10/9 first), and compute the complexity of the transcription and the simplest of all candidate combinations
 export function makeLabel(pieces, beats, rnd = Math.random, k = 3) {
   const AMBIG = [9 / 8, 10 / 9, 4 / 3, 27 / 20, 5 / 3, 27 / 16, 6 / 5, 32 / 27, 16 / 9, 9 / 5, 7 / 4, 7 / 5, 45 / 32, 25 / 18]
   return search(pieces, beats, rnd, (pc, win) => {
@@ -407,13 +407,13 @@ export function makeLabel(pieces, beats, rnd = Math.random, k = 3) {
     const keys = shuffle([...byClass.keys()], rnd)
       .sort((a, b) => byClass.get(b).some((n) => inGroup(n.ratio, AMBIG)) - byClass.get(a).some((n) => inGroup(n.ratio, AMBIG)))
       .slice(0, k)
-    // 用片段里所有这个半音的音（包括没有同时在响的），这样换的时候不会只换一部分
+    // Use every note of this semitone in the excerpt (including ones not sounding with others), so nothing is left half replaced
     const slots = keys.sort((a, b) => a - b).map((st) => {
       const members = inWin.filter((n) => semitoneOf(n.ratio) === st)
       return { semitone: st, members, written: writtenAs(members), candidates: CANDIDATES[st] }
     })
     const q = { type: 'label', piece: pc, clip: win, slots }
-    // 最简单：所有候选组合都试一遍（3 个音级、每个 6 个候选，216 种）
+    // Simplest: try every combination of candidates (3 degrees with 6 candidates each, 216 in all)
     let best = null
     const walk = (i, cur) => {
       if (i === slots.length) {
@@ -429,7 +429,7 @@ export function makeLabel(pieces, beats, rnd = Math.random, k = 3) {
   })
 }
 
-// 用户填的比例：先化成分数、用 stReduce 移到一个八度里；取整到 12 平均律必须是原来的半音
+// A ratio typed by the user: turn it into a fraction and move it into one octave with stReduce. Rounded to 12-TET it must be the original semitone
 export function parseRatio(text) {
   const m = String(text).trim().match(/^(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+(?:\.\d+)?))?$/)
   if (!m) return null

@@ -1,8 +1,8 @@
-// 找出每首曲子里二级音（移到一个八度里是 9/8 或 10/9 的音）在哪些地方，按狼音程看哪种写法更干净。
-// 用法：node scripts/analyze_second.mjs > analysis/second-degree.md
-// 只看狼音程（quiz.js 的 wolvesFor）：“同按”是乐谱时值重叠，“余音”是前面的音还剩 1/4 以上响度，结论只按同按分类。
-// 同时比较比例简单程度的更完整的分析见 analyze_complexity.mjs。
-// 行号来自 songLocations，只在乐谱里没有律制切换标记时准确（现有的曲子都没有）
+// Find where the second degree (9/8 or 10/9 after octave reduction) appears in each piece, and which spelling is cleaner in terms of wolf intervals.
+// Usage: node scripts/analyze_second.mjs > analysis/second-degree.md
+// Only wolf intervals are checked (wolvesFor in quiz.js): "held" means overlapping written durations, "ringing" means an earlier note still above 1/4 loudness. The verdict uses held notes only.
+// For a fuller analysis that also compares how simple the ratios are, see analyze_complexity.mjs.
+// Line numbers come from songLocations and are only exact when the score has no tuning marks (none of the current pieces do)
 import { readFileSync, readdirSync } from 'node:fs'
 import { songLocations } from '../src/engine.js'
 import { loadPiece, wolvesFor, overlapping, heldTogether, octaveReduce, cents, fmtRatio } from '../src/quiz.js'
@@ -51,7 +51,7 @@ for (const f of files) {
   }
 }
 
-// 统计表：每首曲子 × 结论 × 转写里实际选的
+// Summary table: piece by verdict by the choice in the transcription
 console.log('# 二级音 9/8 和 10/9：按狼音程看哪里该用哪个\n')
 console.log('由 scripts/analyze_second.mjs 生成。“同按”指乐谱时值重叠的音，“余音”指前面的音还剩 1/4 以上响度。只看 5-limit 的狼音程（和纯音程差一个音差左右）。\n')
 const verdicts = [...new Set(rows.map((r) => r.verdict))].sort()
@@ -65,7 +65,7 @@ for (const p of [...new Set(rows.map((r) => r.piece))]) {
   }
 }
 
-// 明细：同一首曲子里同一行、同一结论、同一种选择的合并成一条
+// Details: rows with the same piece, line, verdict and choice are merged into one
 for (const v of verdicts.filter((v) => v !== '同按上分不出')) {
   console.log(`\n## ${v}\n`)
   console.log('| 曲子 | 行 | 时间 | 声部 | 原文 | 同按的音 | 9/8 的狼（同按） | 10/9 的狼（同按） | 9/8 的狼（余音） | 10/9 的狼（余音） |')

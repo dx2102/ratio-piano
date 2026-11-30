@@ -1,25 +1,25 @@
-// 可视化：盖住代码编辑器的卷帘，顶栏的播放键和进度条照常能用。纵轴是音高（对数），每个音一条淡色横条。
-// 播放线上给每个正在响的音画一个圆点，左边写它相对主音的比例，右边写相邻两个音的比例（太复杂的用红色）。
-// 在卷帘上点击或拖动可以定位
+// Visualization: a piano roll that covers the code editor; the play button and progress bar in the top bar still work. The vertical axis is pitch (log scale), one light bar per note.
+// On the playhead line each sounding note gets a dot, with its ratio to the tonic on the left and the ratio between neighboring notes on the right (red if too complex).
+// Click or drag the roll to seek
 import { SR } from './engine.js'
 import { fmtRatio, withAudibleSpan, tooComplex } from './quiz.js'
 import { t } from './i18n.js'
 
-const BEFORE = 2 // 播放头左边显示几秒
-const AFTER = 6 // 右边显示几秒
+const BEFORE = 2 // seconds shown left of the playhead
+const AFTER = 6 // seconds shown right of it
 
 let root = null
 let canvas = null
 let opts = null
 let notes = []
 let range = [0, 1]
-let shown = null // 当前画的是哪次渲染的结果，渲染结果换了就重新准备
-let dragPos = null // 正在拖卷帘时画面停在的位置（秒）；拖动中不定位播放，松手才定位，免得反复切音频产生爆音
-let showBeats = null // 右上角输入框：每个音从开头算起一共显示几拍；null 表示自动
+let shown = null // which render is being drawn; prepare again when the render changes
+let dragPos = null // position (seconds) the view is held at while dragging the roll. Playback only seeks on release, to avoid pops from switching audio repeatedly
+let showBeats = null // input box at the top right: how many beats each note is shown for, counted from its start; null means automatic
 
-// 每个音显示的时间段 [t0, t1]，都从音符开头算起。自动时和练习页一样：响度还剩开头的 1/4 以上都算在响，
-// 不超过实际渲染的长度；输入了拍数就是一共显示这么多拍，可以比实际渲染的声音长（方便试验），
-// 比乐谱时值短时按乐谱时值
+// The span [t0, t1] each note is shown for, counted from its start. In automatic mode it matches the practice page: the note counts as sounding while above 1/4 of its starting loudness,
+// no longer than the rendered sound. With a number of beats, each note is shown for that many beats in total, which may be longer than the rendered sound (handy for experimenting),
+// but never shorter than its written duration
 function prepare(render) {
   shown = render
   const spans = showBeats == null ? withAudibleSpan(render.notes, render.env.decayPerSec)
@@ -32,7 +32,7 @@ function prepare(render) {
   range = [Math.min(...ys) - 0.15, Math.max(...ys) + 0.15]
 }
 
-// 把一串标签的纵坐标错开，相邻两个至少差 gap（输入按 y 从小到大排好）。先往下推，超出底边再整体往上挪
+// Spread a list of label positions so neighbors are at least gap apart (input sorted by y ascending). Push down first, then shift everything up if it runs past the bottom
 function spread(ys, gap, H) {
   const out = ys.slice()
   for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + gap)
@@ -68,7 +68,7 @@ function draw() {
   const yOf = (y) => H - (y - range[0]) / (range[1] - range[0]) * H
   const rowH = Math.max(6 * dpr, Math.min(16 * dpr, H / ((range[1] - range[0]) * 24)))
 
-  // 音符矩形：不写字，颜色都很淡；正在按着的深一点，还在响的余音次之。矩形后面伸出去的线是余音
+  // Note rectangles: no text, all in light colors; held notes are a bit darker, ringing ones in between. The line extending from a rectangle is the ringing tail
   const sounding = []
   c.lineWidth = dpr
   for (const n of notes) {
@@ -80,7 +80,7 @@ function draw() {
     const xEnd = xOf(n.t0 + n.dur)
     const w = Math.max(1, xEnd - x0 - dpr)
     const yc = yOf(n.y)
-    // 余音尾巴：乐谱时值结束后、响度降到 1/4 之前的那段，画成从矩形右边伸出去的线，粗细和颜色同边框
+    // Ringing tail: the part after the written duration and before the loudness falls to 1/4, drawn as a line from the right edge of the rectangle, same width and color as the border
     if (n.t1 > n.t0 + n.dur) {
       c.strokeStyle = ringing ? '#8a8a8a' : '#d4d4d4'
       c.beginPath()
@@ -101,7 +101,7 @@ function draw() {
   c.lineTo(px, H)
   c.stroke()
 
-  // 正在响的音（同一个音高只算一次，同按优先），按音高从高到低（屏幕从上到下）排
+  // Sounding notes (one per pitch, held ones preferred), sorted from high to low pitch (top to bottom on screen)
   const byPitch = new Map()
   for (const s of sounding) {
     const k = fmtRatio(s.n.ratio)
@@ -109,7 +109,7 @@ function draw() {
   }
   const ss = [...byPitch.values()].sort((a, b) => b.n.y - a.n.y)
 
-  // 播放线上的小圆点：实心是按着的，空心是余音
+  // Small dots on the playhead line: filled for held notes, hollow for ringing ones
   for (const s of ss) {
     c.beginPath()
     c.arc(px, yOf(s.n.y), 4 * dpr, 0, Math.PI * 2)
@@ -123,12 +123,12 @@ function draw() {
   c.font = `bold ${Math.round(14 * dpr)}px ui-monospace, Menlo, monospace`
   c.textBaseline = 'middle'
   const gap = 18 * dpr
-  // 按平均律取整的音（乐谱里开了 edo）实际不是写下的比例：前面加 ~，也不按纯律判断太复杂
+  // Notes rounded to an equal temperament (edo set in the score) are not really at the written ratio: prefix them with ~ and do not judge them as too complex by just intonation
   const tempered = (n) => n.edo != null
-  // 左边：每个音相对主音的比例
+  // Left: each note's ratio to the tonic
   const ly = spread(ss.map((s) => yOf(s.n.y)), gap, H)
   ss.forEach((s, i) => label(c, (tempered(s.n) ? '~' : '') + fmtRatio(s.n.ratio), px - 10 * dpr, ly[i], 'right', s.held ? '#111827' : '#6b7280', dpr))
-  // 右边：相邻两个音的比例，写在两音中间；太复杂的用红色
+  // Right: the ratio between neighboring notes, written between them; red if too complex
   const pairs = []
   for (let i = 1; i < ss.length; i++) pairs.push([ss[i].n, ss[i - 1].n])
   const ry = spread(pairs.map(([a, b]) => (yOf(a.y) + yOf(b.y)) / 2), gap, H)
@@ -152,14 +152,14 @@ function close() {
   root.style.display = 'none'
 }
 
-// 画布上的横坐标换成时间：和 draw() 里的 xOf 互逆
+// Convert an x coordinate on the canvas to time: the inverse of xOf in draw()
 function timeAt(clientX) {
   const rect = canvas.getBoundingClientRect()
   const px = rect.width * BEFORE / (BEFORE + AFTER)
   return opts.player.getPos() + (clientX - rect.left - px) / rect.width * (BEFORE + AFTER)
 }
 
-// opts: { getRender: () => 最近一次渲染结果, player, onToggle: () => 播放 / 暂停 }
+// opts: { getRender: () => latest render result, player, onToggle: () => play or pause }
 export function initVis(rootEl, o) {
   root = rootEl
   opts = o
@@ -171,7 +171,7 @@ export function initVis(rootEl, o) {
   showBox.className = 'flex items-center gap-1 px-2 h-9 border border-gray-500 rounded-lg bg-white text-sm'
   showBox.title = t('How long each note is shown, counted from its start, never shorter than its written duration. Leave empty for automatic: until the note decays to 1/4 of its loudness')
   const input = document.createElement('input')
-  // 用文本框而不是 type=number：数字框在 Firefox 等浏览器里自带上下箭头。inputmode 让手机弹数字键盘
+  // A text box instead of type=number: number inputs get up and down arrows in Firefox and other browsers. inputMode brings up a numeric keyboard on phones
   input.type = 'text'
   input.inputMode = 'decimal'
   input.placeholder = t('auto')
@@ -195,8 +195,8 @@ export function initVis(rootEl, o) {
   canvas = document.createElement('canvas')
   canvas.className = 'w-full h-full block cursor-pointer touch-none'
   root.append(canvas, top)
-  // 点击定位；按住拖动时，拖过的距离换成时间往回或往前挪（像拖动卷帘本身）。
-  // 和顶栏进度条一样：拖动中只移动画面，松手时才定位一次
+  // Click to seek. When dragging, the distance dragged turns into time moving back or forward (like dragging the roll itself).
+  // Like the progress bar in the top bar: dragging only moves the view, and it seeks once on release
   let drag = null
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId)
@@ -221,10 +221,10 @@ export function initVis(rootEl, o) {
   })
   document.addEventListener('keydown', (e) => {
     if (root.style.display === 'none') return
-    // 练习页盖在上面时按键归练习页管，不然空格会放背后的整首曲子、Esc 会把两层一起关掉。
-    // 练习页的按键处理先执行，处理过的键会 preventDefault；它用 Esc 关掉自己之后，这里就看不出它开过，所以两个都要查
+    // While the practice page is on top, keys belong to it. Otherwise space would play the whole piece behind it and Esc would close both layers.
+    // The practice page handles keys first and calls preventDefault on the ones it uses. After it closes itself on Esc it no longer looks open here, so check both
     if (e.defaultPrevented || document.getElementById('practice')?.style.display !== 'none') return
-    if (e.target === input) { // 在输入框里打字时空格不播放，Esc 只退出输入框
+    if (e.target === input) { // while typing in the input, space does not play and Esc only leaves the input
       if (e.key === 'Escape' || e.key === 'Enter') input.blur()
       return
     }
@@ -234,13 +234,13 @@ export function initVis(rootEl, o) {
       opts.onToggle()
     }
   })
-  // 打开和关闭切换：开着的时候再点 📺 回到代码
+  // Toggle: clicking the TV button again while it is open goes back to the code
   return function toggle() {
     if (root.style.display !== 'none') return close()
     const r = opts.getRender()
     if (!r || !r.notes.length) return
     prepare(r)
-    document.activeElement?.blur() // 不然按键会打进下面的编辑器
+    document.activeElement?.blur() // otherwise keys would go into the editor below
     root.style.display = 'block'
     loop()
   }

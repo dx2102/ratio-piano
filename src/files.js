@@ -1,18 +1,18 @@
-// 侧边栏的文件树：乐谱和可以嵌套的文件夹，加上一个只读的“示例”文件夹。
-// 乐谱的 folder 字段存路径（"巴赫/前奏曲"），空或没有表示在最外层。空文件夹另存在 localStorage 里。
-// 乐谱列表缓存在内存里，折叠、拖动、移动都不重新读数据库；整个列表只挂一组事件（事件委托）。
-// 操作方式：点击打开或折叠；鼠标拖到文件夹上移进去，拖到空白处移到最外层；右键或手机长按出菜单
+// Sidebar file tree: scores and nested folders, plus a read-only Examples folder.
+// A score's folder field holds a path ("Bach/Preludes"); empty or missing means top level. Empty folders are stored separately in localStorage.
+// The score list is cached in memory, so collapsing, dragging and moving do not reread the database. The whole list has one set of event handlers (event delegation).
+// Controls: click to open or collapse; drag onto a folder to move into it, onto empty space to move to the top level; right-click or long press for the menu
 import { listProjects, putProject, deleteProject } from './db.js'
 import { t } from './i18n.js'
 
 const FOLDERS_KEY = 'ratio-music-folders'
 const COLLAPSED_KEY = 'ratio-music-collapsed'
-const DEMO_PATH = '\u0000demos' // 示例文件夹在折叠状态里的键，不会和用户的文件夹重名
-const LONG_PRESS = 500 // 毫秒
-const DRAG_START = 5 // 鼠标移动超过几像素才算拖动
+const DEMO_PATH = '\u0000demos' // key of the Examples folder in the collapsed state, cannot clash with a user folder name
+const LONG_PRESS = 500 // milliseconds
+const DRAG_START = 5 // pixels the mouse must move before it counts as a drag
 
-let o = null // initFileTree 传进来的选项
-let cache = [] // 所有乐谱
+let o = null // options passed to initFileTree
+let cache = [] // all scores
 let folders = new Set(JSON.parse(localStorage.getItem(FOLDERS_KEY) || '[]'))
 let collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'))
 
@@ -27,7 +27,7 @@ function save() {
   localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]))
 }
 
-// 所有文件夹路径：存下来的空文件夹，加上乐谱所在的文件夹和它们的上级
+// All folder paths: the stored empty folders, plus the folders that hold scores and their parents
 function allFolders() {
   const s = new Set()
   const add = (p) => { for (; p; p = parentOf(p)) s.add(p) }
@@ -36,7 +36,7 @@ function allFolders() {
   return [...s].sort((a, b) => a.localeCompare(b))
 }
 
-// ---------- 画列表 ----------
+// ---------- Drawing the list ----------
 
 function row(kind, key, depth, html, cls) {
   const li = document.createElement('li')
@@ -70,12 +70,12 @@ function scoreRow(kind, key, name, time, depth, selected) {
 export function render() {
   const cur = o.current()
   const frag = document.createDocumentFragment()
-  // 示例文件夹在最上面
+  // Examples folder first
   frag.append(folderRow('demofolder', DEMO_PATH, t('Examples'), o.demos.length, 0))
   if (!collapsed.has(DEMO_PATH)) {
     o.demos.forEach((d, i) => frag.append(scoreRow('demo', i, d.name, '', 1, cur.demo === i)))
   }
-  // 每个文件夹先列子文件夹，再列乐谱（乐谱按修改时间，新的在前）
+  // In each folder, subfolders come first, then scores (newest first by modification time)
   const byFolder = new Map()
   for (const p of cache) {
     const f = p.folder || ''
@@ -103,24 +103,24 @@ export async function refresh() {
   render()
 }
 
-// 当前乐谱所在的文件夹，新建乐谱时用
+// Folder of the current score, used when creating a new score
 export function currentFolder() {
   const p = cache.find((x) => x.id === o.current().id)
   return p?.folder || ''
 }
 
-// ---------- 移动、改名、删除 ----------
+// ---------- Move, rename, delete ----------
 
 async function moveScore(id, dir) {
   const p = cache.find((x) => x.id === id)
   if (!p || (p.folder || '') === dir) return
   if (dir) p.folder = dir
   else delete p.folder
-  await putProject(p) // 不改 mtime：整理文件夹不该打乱“最近修改”的顺序
+  await putProject(p) // keep mtime: tidying folders should not change the "recently modified" order
   render()
 }
 
-// 把文件夹 from 改成 to（移动和改名都是这个），里面的乐谱和子文件夹跟着走；to 已存在就合并
+// Rename folder from to to (moving and renaming both use this). Scores and subfolders inside go along; if to already exists, the two are merged
 async function renameFolder(from, to) {
   if (!to || to === from || inside(to, from)) return
   const re = (p) => to + p.slice(from.length)
@@ -136,7 +136,7 @@ async function renameFolder(from, to) {
   render()
 }
 
-// 删文件夹不删乐谱：里面的东西都移到上一级
+// Deleting a folder keeps its scores: everything inside moves up one level
 async function removeFolder(path) {
   const up = parentOf(path)
   const re = (p) => join(up, p.slice(path.length + 1))
@@ -169,7 +169,7 @@ async function moveTo(kind, key, dir) {
   else if (kind === 'folder') await renameFolder(key, join(dir, baseOf(key)))
 }
 
-// ---------- 右键 / 长按菜单 ----------
+// ---------- Context menu and long press menu ----------
 
 function menuItem(text, fn, cls = '') {
   const d = div(text, 'px-4 py-1.5 hover:bg-gray-100 cursor-pointer whitespace-nowrap ' + cls)
@@ -190,7 +190,7 @@ function hideMenu() {
   o.menu.classList.add('hidden')
 }
 
-// “移到…”：列出所有能去的文件夹（不能移进自己或自己的子文件夹）
+// "Move to...": list every folder it can go to (not into itself or its own subfolders)
 function moveMenu(x, y, kind, key) {
   const here = kind === 'score' ? (cache.find((p) => p.id === +key)?.folder || '') : parentOf(key)
   const ok = (f) => f !== here && !(kind === 'folder' && inside(f, key))
@@ -246,7 +246,7 @@ function openMenu(x, y, li) {
   }
 }
 
-// ---------- 指针事件：点击、拖动、长按 ----------
+// ---------- Pointer events: click, drag, long press ----------
 
 let press = null // { li, x, y, type, timer, long, drag, ghost, target }
 
@@ -255,7 +255,7 @@ function dropTarget(x, y) {
   if (!li) return o.list.contains(document.elementFromPoint(x, y)) ? { dir: '', li: null } : null
   if (li.dataset.kind === 'folder') return { dir: li.dataset.key, li }
   if (li.dataset.kind === 'score') return { dir: cache.find((p) => p.id === +li.dataset.key)?.folder || '', li }
-  return null // 示例文件夹不能放东西进去
+  return null // nothing can be dropped into the Examples folder
 }
 
 function onDown(e) {
@@ -274,13 +274,13 @@ function onMove(e) {
   if (!press) return
   const dist = Math.hypot(e.clientX - press.x, e.clientY - press.y)
   if (press.type !== 'mouse') {
-    if (dist > 10) clearTimeout(press.timer) // 手指在滚动，不算长按
+    if (dist > 10) clearTimeout(press.timer) // the finger is scrolling, not a long press
     return
   }
   const kind = press.li.dataset.kind
   if (!press.drag && dist > DRAG_START && (kind === 'score' || kind === 'folder')) {
     press.drag = true
-    press.ghost = div(press.li.firstChild.textContent.slice(0, 40), // 只取乐谱名那一行，不带下面的修改时间
+    press.ghost = div(press.li.firstChild.textContent.slice(0, 40), // only the score name line, not the modification time below it
       'fixed z-50 pointer-events-none px-2 py-1 bg-white border border-gray-500 rounded-lg shadow text-sm')
     document.body.append(press.ghost)
     press.li.style.opacity = '0.4'
@@ -339,7 +339,7 @@ export function initFileTree(opts) {
   document.addEventListener('pointercancel', onCancel)
   o.list.addEventListener('contextmenu', (e) => {
     e.preventDefault()
-    if (press?.type && press.type !== 'mouse') return // 触屏长按自己处理（iOS 不发 contextmenu）
+    if (press?.type && press.type !== 'mouse') return // touch long press is handled separately (iOS does not fire contextmenu)
     openMenu(e.clientX, e.clientY, e.target.closest('li'))
   })
   document.addEventListener('pointerdown', (e) => { if (!o.menu.contains(e.target)) hideMenu() })
