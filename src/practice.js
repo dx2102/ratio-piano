@@ -5,7 +5,7 @@ import { DEMOS } from './demos.js'
 import { listProjects } from './db.js'
 import {
   loadPiece, makeEdo, makeIdentify, makeCommonTone, makeLabel, labelScore, labelVars, parseRatio, semitoneOf,
-  fmtRatio, COMPLEX_LIMIT,
+  fmtRatio, COMPLEX_LIMIT, PATTERNS,
 } from './quiz.js'
 import { t, getLang } from './i18n.js'
 
@@ -260,6 +260,7 @@ function drawIdentify(box) {
   if (chosen == null) return
   verdict(box, chosen === q.answer, t('The mystery version used {x}.', { x: longLabel(q.options[q.answer]) }))
   box.append(el('p', 'mb-2 text-sm', t('In the transcription: {w}', { w: list(q.written) })))
+  patternLine(box)
   for (const o of q.options) {
     const d = el('div', 'text-sm mb-1')
     d.append(el('span', 'font-mono font-bold mr-2', o.label))
@@ -280,7 +281,14 @@ function drawCommon(box) {
   verdict(box, chosen === q.answer, t('{x} stays fixed. In the other version the note moves {dir} from {s}.', {
     x: 'AB'[q.answer], dir: q.comma > 1 ? t('up by 81/80') : t('down by 81/80'), s: fmtSec(q.moveAt),
   }))
-  box.append(el('p', 'text-sm', t('In the transcription: {w}', { w: list(q.written) })))
+  box.append(el('p', 'mb-2 text-sm', t('In the transcription: {w}', { w: list(q.written) })))
+  patternLine(box)
+}
+
+// After answering: the pattern from the pattern summary that the question is about, if any
+function patternLine(box) {
+  if (!q.pattern) return
+  box.append(el('p', 'mb-2 text-sm text-gray-700', t('Related pattern {n}: {text}', { n: q.pattern, text: t(PATTERNS[q.pattern]) })))
 }
 
 // Labeling question: changing an input only updates the status below instead of redrawing everything, so the input keeps focus

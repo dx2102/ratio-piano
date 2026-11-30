@@ -38,5 +38,6 @@ Inside a part, `{ edo: 12 }` rounds the following notes to 12-TET and `{ edo: nu
     node scripts/export_versions.mjs [--wav]   # JI and 12-TET versions of every score, into exports/
     node scripts/analyze_second.mjs            # every 9/8 and 10/9, checked for wolf intervals
     node scripts/analyze_complexity.mjs        # every 9/8 and 10/9, compared by interval complexity
+    node scripts/export_patterns.mjs           # A/B audio for the pattern summary, into patterns/audio/
 
-The two analysis scripts write markdown to stdout. Their current output is in `analysis/`.
+The two analysis scripts write markdown to stdout. Their current output is in `analysis/`. The pattern summary (draft) is in `patterns/`.

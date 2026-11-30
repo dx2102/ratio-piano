@@ -110,6 +110,18 @@ for (let i = 0; i < 20; i++) {
 }
 console.log('Seventh question replaces only notes in the dominant seventh: passed')
 
+// Each question type points to the right pattern from patterns/README.md (the practice page shows it after answering)
+for (let i = 0; i < 20; i++) {
+  const q = makeIdentify(pieces, 16, 'second', rnd)
+  const around = overlapping(notesIn(q.piece.notes, q.clip), q.target)
+  const hasG = around.some((m) => isClass(m.ratio, 3 / 2))
+  assert.ok(q.pattern === null || q.pattern === (hasG ? 1 : 2))
+}
+assert.equal(makeIdentify(pieces, 16, 'tritone25', rnd).pattern, 5)
+assert.equal(makeIdentify(pieces, 16, 'seventh', rnd).pattern, null)
+assert.equal(makeCommonTone(pieces, 16, rnd).pattern, 3)
+console.log('Related patterns: passed')
+
 // Excerpts must include earlier notes whose written duration carries into them (a fixed bug: long notes crossing bar lines in Wet Hands used to be dropped)
 {
   const wh = pieces.find((pc) => pc.demo.id === 'wet_hands')

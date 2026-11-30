@@ -1,11 +1,14 @@
 import { Mp3Encoder } from '@breezystack/lamejs'
 import { SR } from './engine.js'
 
-function normalize16(f64) {
-  let peak = 0
-  for (let i = 0; i < f64.length; i++) {
-    const a = f64[i] < 0 ? -f64[i] : f64[i]
-    if (a > peak) peak = a
+// peak is optional: pass the same value for several files (A/B comparisons) so they keep their relative loudness.
+// Without it, each file is scaled to its own peak
+function normalize16(f64, peak = 0) {
+  if (!peak) {
+    for (let i = 0; i < f64.length; i++) {
+      const a = f64[i] < 0 ? -f64[i] : f64[i]
+      if (a > peak) peak = a
+    }
   }
   const k = peak > 0 ? 32767 / peak : 0
   const pcm = new Int16Array(f64.length)
@@ -13,8 +16,8 @@ function normalize16(f64) {
   return pcm
 }
 
-export function encodeWav(f64) {
-  const pcm = normalize16(f64)
+export function encodeWav(f64, peak) {
+  const pcm = normalize16(f64, peak)
   const n = pcm.length
   const buf = new ArrayBuffer(44)
   const dv = new DataView(buf)
@@ -35,8 +38,8 @@ export function encodeWav(f64) {
   return new Blob([buf, pcm], { type: 'audio/wav' })
 }
 
-export async function encodeMp3(f64) {
-  const pcm = normalize16(f64)
+export async function encodeMp3(f64, peak) {
+  const pcm = normalize16(f64, peak)
   const enc = new Mp3Encoder(1, SR, 320)
   const parts = []
   const mc = new MessageChannel()

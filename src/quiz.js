@@ -261,6 +261,25 @@ export const ID_TYPES = {
   },
 }
 
+// Patterns from the pattern summary (patterns/README.md) that a question can point to after it is answered.
+// The numbers match the summary. The text is shown through t(), so the Chinese translations are in i18n.js
+export const PATTERNS = {
+  1: 'In a dominant chord, the second degree is 9/8, which keeps a pure fifth with the root 3/2.',
+  2: 'With 4/3 and 5/3 and no 3/2 (a ii chord), the second degree is 10/9, which makes a pure 6/5 and 3/2 with them.',
+  3: 'A common tone between two chords does not move by a comma.',
+  5: '7/5 can stand in for the augmented fourth.',
+}
+
+// Which pattern a question is about. For 9/8 or 10/9 it depends on what sounds with the target note
+function patternFor(type, notes, target) {
+  if (type === 'tritone25' || type === 'tritone45') return 5
+  if (type !== 'second') return null
+  const around = overlapping(notes, target)
+  if (around.some((m) => sameClass(m.ratio, 3 / 2))) return 1
+  if (around.some((m) => sameClass(m.ratio, 4 / 3)) && around.some((m) => sameClass(m.ratio, 5 / 3))) return 2
+  return null
+}
+
 // Replace every note of the group in the excerpt with the same candidate (each keeps its octave), one version per candidate; one of them is picked at random as the mystery version.
 // Types with needs (the seventh) only replace notes that meet it: a fourth degree not sounding with 3/2 is not in the dominant seventh chord and stays as transcribed
 export function makeIdentify(pieces, beats, type, rnd = Math.random) {
@@ -288,6 +307,7 @@ export function makeIdentify(pieces, beats, type, rnd = Math.random) {
       target,
       marks: members.map((n) => markAt(n, win)),
       targetMark: markAt(target, win), // focus plays the chord at this note, drawn bold on the progress bar
+      pattern: patternFor(type, inWin, target),
       written: writtenAs(members),
       options,
       answer: Math.floor(rnd() * options.length),
@@ -323,6 +343,7 @@ export function makeCommonTone(pieces, beats, rnd = Math.random) {
     const marks = members.filter((n) => n.t0 >= mid).map((n) => markAt(n, win))
     return {
       type: 'common',
+      pattern: 3,
       note: fmtRatio(base),
       comma,
       marks, // where one version moved (red marks on the progress bar)
@@ -396,10 +417,16 @@ export function makeLabel(pieces, beats, rnd = Math.random, k = 3) {
   const AMBIG = [9 / 8, 10 / 9, 4 / 3, 27 / 20, 5 / 3, 27 / 16, 6 / 5, 32 / 27, 16 / 9, 9 / 5, 7 / 4, 7 / 5, 45 / 32, 25 / 18]
   return search(pieces, beats, rnd, (pc, win) => {
     const inWin = notesIn(pc.notes, win)
+    // Every note of a semitone in the excerpt (including ones not sounding with others), so nothing is left half replaced
+    const membersOf = (st) => inWin.filter((n) => semitoneOf(n.ratio) === st)
+    const spellings = (st) => [...new Set(membersOf(st).map((n) => stReduce(n.ratio)))]
     const byClass = new Map()
     for (const n of inWin) {
       if (!overlapping(inWin, n).length) continue
       const st = semitoneOf(n.ratio)
+      // The user gives one ratio per semitone, so skip semitones the transcription spells two ways
+      // (for example 9/8 once and 10/9 once): no single answer could match it, and "Simplest" would come out more complex than the transcription
+      if (spellings(st).length > 1) continue
       if (!byClass.has(st)) byClass.set(st, [])
       byClass.get(st).push(n)
     }
@@ -407,13 +434,15 @@ export function makeLabel(pieces, beats, rnd = Math.random, k = 3) {
     const keys = shuffle([...byClass.keys()], rnd)
       .sort((a, b) => byClass.get(b).some((n) => inGroup(n.ratio, AMBIG)) - byClass.get(a).some((n) => inGroup(n.ratio, AMBIG)))
       .slice(0, k)
-    // Use every note of this semitone in the excerpt (including ones not sounding with others), so nothing is left half replaced
     const slots = keys.sort((a, b) => a - b).map((st) => {
-      const members = inWin.filter((n) => semitoneOf(n.ratio) === st)
-      return { semitone: st, members, written: writtenAs(members), candidates: CANDIDATES[st] }
+      const members = membersOf(st)
+      // The transcription's own spelling is always a candidate, so the simplest choice is never more complex than it
+      const own = spellings(st)[0]
+      const candidates = CANDIDATES[st].some((c) => Math.abs(c - own) < 1e-12) ? CANDIDATES[st] : [...CANDIDATES[st], own]
+      return { semitone: st, members, written: writtenAs(members), candidates }
     })
     const q = { type: 'label', piece: pc, clip: win, slots }
-    // Simplest: try every combination of candidates (3 degrees with 6 candidates each, 216 in all)
+    // Simplest: try every combination of candidates (3 degrees with 6 or 7 candidates each, at most 343)
     let best = null
     const walk = (i, cur) => {
       if (i === slots.length) {
