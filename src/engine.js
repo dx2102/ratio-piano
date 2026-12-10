@@ -1,7 +1,9 @@
 import { parse } from 'acorn'
 import { t } from './i18n.js'
 
-export const SR = 44100
+// 48000 Hz, the usual sound card rate: the AudioContext is created at this rate too, so the browser never resamples on playback
+// (Firefox resampled the old 44100 Hz buffers audibly, which added a metallic noise to pure sine waves)
+export const SR = 48000
 const WT_LEN = 2000
 
 // Plain Fourier sum: wavetable[i] = sum over h of partials[h] * sin(2*pi*h*i / N), with no hidden scaling.
@@ -225,13 +227,13 @@ function scoreOptions(vars) {
   }
   const beat = vars.beat_duration ?? 0.144
   const decayBeats = vars.decay_beats ?? 2
-  const release = vars.release_beats != null ? Math.max(1, Math.round(vars.release_beats * beat * SR)) : 1000
+  const release = vars.release_beats != null ? Math.max(1, Math.round(vars.release_beats * beat * SR)) : Math.round(SR * 1000 / 44100) // default release: 22.7 ms (1000 samples at the old 44100 Hz)
   return {
     beat,
     decayBeats,
     release,
     decayPerSec: vars.decay_per_second ?? 0.02,
-    attack: vars.attack_beats != null ? Math.max(1, Math.round(vars.attack_beats * beat * SR)) : 50,
+    attack: vars.attack_beats != null ? Math.max(1, Math.round(vars.attack_beats * beat * SR)) : Math.round(SR * 50 / 44100), // default attack: 1.1 ms
     plan: {
       baseFreq: vars.base_freq ?? 220 * Math.pow(2, 3 / 12),
       beat,
@@ -303,9 +305,10 @@ export async function renderScore(vars, clip = null) {
     mc.port2.close()
   }
 
-  const tail2 = Math.min(40000, audio.length)
+  const fadeLen = Math.round(SR * 40000 / 44100) // final fade: 0.91 s
+  const tail2 = Math.min(fadeLen, audio.length)
   for (let i = 0; i < tail2; i++) {
-    audio[audio.length - tail2 + i] *= 1 - (i + 40000 - tail2) / 39999
+    audio[audio.length - tail2 + i] *= 1 - (i + fadeLen - tail2) / (fadeLen - 1)
   }
 
   return {

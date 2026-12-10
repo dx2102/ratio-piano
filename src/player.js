@@ -10,7 +10,7 @@ let offset = 0
 let onEnd = null
 
 function ensureCtx() {
-  if (!ctx) ctx = new AudioContext()
+  if (!ctx) ctx = new AudioContext({ sampleRate: SR })
   if (ctx.state === 'suspended') ctx.resume()
 }
 

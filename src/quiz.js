@@ -61,7 +61,7 @@ export function wolfBetween(r1, r2) {
   return null
 }
 
-// Tolerance (seconds) for overlap checks. Note starts are floored to samples, so they can be up to 1/44100 s earlier than in the score;
+// Tolerance (seconds) for overlap checks. Note starts are floored to samples, so they can be up to one sample (1/SR s) earlier than in the score;
 // with too small a tolerance, a note that has just ended would still count as overlapping
 const EPS = 1e-3
 

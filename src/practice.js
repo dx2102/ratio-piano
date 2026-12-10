@@ -85,7 +85,7 @@ function stop() {
 function playAudio(a, k = gain) {
   stop()
   if (!a) return
-  if (!ctx) ctx = new AudioContext()
+  if (!ctx) ctx = new AudioContext({ sampleRate: SR })
   if (ctx.state === 'suspended') ctx.resume()
   const buf = new AudioBuffer({ length: a.length, sampleRate: SR, numberOfChannels: 1 })
   const ch = buf.getChannelData(0)

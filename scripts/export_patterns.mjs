@@ -3,7 +3,7 @@
 // The two files of a pair share one peak, so their loudness stays comparable.
 // Usage: node scripts/export_patterns.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { renderScore } from '../src/engine.js'
+import { renderScore, SR } from '../src/engine.js'
 import { encodeMp3 } from '../src/export.js'
 import { loadPiece, replaceNotes, octaveReduce, cents, fmtRatio } from '../src/quiz.js'
 
@@ -42,6 +42,6 @@ for (const p of PATTERNS) {
     writeFileSync(new URL(`${p.id}-${tag}.mp3`, out), Buffer.from(await blob.arrayBuffer()))
   }
   const written = [...new Set(changed.map((n) => fmtRatio(n.ratio)))].join(', ')
-  console.log(`${p.id}: ${p.piece} bars ${p.play.join('-')} (${(a.length / 44100).toFixed(1)} s), ` +
+  console.log(`${p.id}: ${p.piece} bars ${p.play.join('-')} (${(a.length / SR).toFixed(1)} s), ` +
     `${changed.length} notes changed in bars ${p.change.in.join('-')}: ${written} to ${fmtRatio(p.change.to)} class`)
 }
