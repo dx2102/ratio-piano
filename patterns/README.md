@@ -1,6 +1,4 @@
-# Pattern summary (DRAFT)
-
-> Draft text written with Claude Code from my notes, for me to revise in my own words before submission; remove this note then.
+# Pattern summary
 
 These are the patterns I follow when I write ratios for a piece that was composed in 12-TET. They come from transcribing six pieces by hand and from the places where my choices disagree with the analysis scripts (`analysis/`). Choosing the spelling that is simpler in total, as measured by the scripts, matches my choice in 282 of 370 second degrees (85 do not match, 3 are ties). The patterns below explain most of the places where I chose otherwise.
 
