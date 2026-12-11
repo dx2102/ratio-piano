@@ -19,6 +19,8 @@ import { initPractice } from './practice.js'
 import { initVis } from './vis.js'
 import { initFileTree } from './files.js'
 import { encodeMidi, encodeWav, encodeMp3 } from './export.js'
+import { parseMidi, midiToScore } from './midi_import.js'
+import { midiSupported, midiOutputs, setMidiOutput, setMidiNotes, midiTick } from './midi_out.js'
 import { initWave, setWaveAudio, setWaveNotes, setWaveMode, draw } from './waveform.js'
 import * as player from './player.js'
 import { initLang, getLang, t } from './i18n.js'
@@ -26,7 +28,7 @@ import { initLang, getLang, t } from './i18n.js'
 const $ = (id) => document.getElementById(id)
 
 const settings = Object.assign(
-  { waveMode: 'roll', hoverRender: true, loop: true, lang: 'auto' },
+  { waveMode: 'roll', hoverRender: true, loop: true, lang: 'auto', midiMute: true },
   JSON.parse(localStorage.getItem('ratio-music-settings') || '{}'),
 )
 function saveSettings() {
@@ -284,6 +286,7 @@ async function doRender(auto = false) {
       }
     }
     player.loadAudio(audio)
+    setMidiNotes(notes)
     setWaveAudio(audio)
     setWaveNotes(notes.map((n) => ({ t0: n.start / SR, t1: n.start / SR + n.dur, freq: n.freq })), audio.length / SR)
     syncPlayBtn()
@@ -487,6 +490,73 @@ async function doExport(kind) {
 }
 for (const kind of ['midi', 'mpe', 'mts', '12edo', 'wav', 'mp3']) {
   $('btn-exp-' + kind).onclick = () => doExport(kind)
+}
+
+// Import a 12-TET MIDI file as a new score next to the current one
+$('btn-imp-midi').onclick = () => $('file-midi').click()
+$('file-midi').onchange = async (e) => {
+  const f = e.target.files[0]
+  e.target.value = ''
+  if (!f) return
+  try {
+    const code = midiToScore(parseMidi(new Uint8Array(await f.arrayBuffer())), f.name)
+    await saveCurrent()
+    const p = { name: f.name.replace(/\.midi?$/i, ''), code, mtime: Date.now() }
+    const folder = files.currentFolder()
+    if (folder) p.folder = folder
+    currentId = await putProject(p)
+    currentDemo = null
+    setCode(code)
+    await refreshList()
+    setTab('files')
+    doRender()
+  } catch (err) {
+    setStatus('✗', t('MIDI import failed: ') + (err?.message || err))
+  }
+}
+
+// Real-time MIDI output. It is off every time the page opens. MIDI access may show a permission prompt,
+// so it is only asked for after a click on "Find ports"; nothing runs before that
+let midiPort = ''
+let midiTimer = 0
+const midiSel = $('midi-out')
+function applyMidi() {
+  const on = setMidiOutput(midiPort)
+  player.setVolume(on && settings.midiMute ? 0 : 1)
+}
+async function fillMidiPorts() {
+  try {
+    const names = await midiOutputs(fillMidiPorts)
+    while (midiSel.options.length > 1) midiSel.remove(1)
+    for (const n of names) midiSel.add(new Option(n, n))
+    if (!names.includes(midiPort)) midiPort = ''
+    midiSel.value = midiPort
+    if (!midiTimer) midiTimer = setInterval(() => midiTick(player.getPos(), player.isPlaying()), 25)
+    $('midi-note').textContent = names.length ? t('Sends the notes to a MIDI port while playing. Tuned with pitch bend, a different bend on each channel, range 2 semitones') : t('No MIDI output ports found')
+    applyMidi()
+  } catch (err) {
+    $('midi-note').textContent = t('MIDI access was refused: ') + (err?.message || err)
+  }
+}
+if (midiSupported()) {
+  $('btn-midi-find').onclick = fillMidiPorts
+  midiSel.onchange = () => {
+    midiPort = midiSel.value
+    applyMidi()
+  }
+} else {
+  midiSel.disabled = true
+  $('btn-midi-find').disabled = true
+  $('midi-note').textContent = t('This browser has no Web MIDI (Chrome, Edge and Firefox have it)')
+}
+{
+  const cb = $('opt-midimute')
+  cb.checked = settings.midiMute
+  cb.onchange = () => {
+    settings.midiMute = cb.checked
+    saveSettings()
+    applyMidi()
+  }
 }
 
 for (const r of document.querySelectorAll('input[name=uilang]')) {

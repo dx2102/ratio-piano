@@ -8,6 +8,7 @@ let active = null
 let playing = false
 let offset = 0
 let onEnd = null
+let volume = 1
 
 function ensureCtx() {
   if (!ctx) ctx = new AudioContext({ sampleRate: SR })
@@ -33,7 +34,7 @@ function startSrc(at) {
   g.connect(ctx.destination)
   const now = ctx.currentTime
   g.gain.setValueAtTime(0, now)
-  g.gain.linearRampToValueAtTime(1, now + FADE)
+  g.gain.linearRampToValueAtTime(volume, now + FADE)
   stopActive()
   const me = { src, g, t0: now, at }
   active = me
@@ -50,6 +51,12 @@ function startSrc(at) {
 
 export function setOnEnd(fn) {
   onEnd = fn
+}
+
+// 0 mutes the built-in sound (used while sending MIDI to another synth), 1 is normal
+export function setVolume(v) {
+  volume = v
+  if (active && ctx) active.g.gain.setTargetAtTime(v, ctx.currentTime, FADE)
 }
 
 export function loadAudio(f64) {

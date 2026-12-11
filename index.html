@@ -44,6 +44,10 @@
           <button id="btn-exp-12edo" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI (12-TET)</button>
           <div class="text-sm text-gray-500 -mt-1" data-i18n>Rounded to 12-tone equal temperament, the just tuning is lost</div>
         </div>
+        <div class="font-bold mt-3" data-i18n>Import</div>
+        <button id="btn-imp-midi" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">MIDI file (12-TET)</button>
+        <div class="text-sm text-gray-500 -mt-1" data-i18n>Makes a new score with every note written as 2**(k/12), to be replaced by ratios by hand. One part per track and channel: a held note is cut at the next note and left to ring. Only the first tempo is used; drums and velocity are dropped</div>
+        <input id="file-midi" type="file" accept=".mid,.midi,audio/midi" class="hidden">
       </div>
       <div id="settings" style="display:none" class="flex-1 overflow-y-auto px-3 py-3 flex-col gap-3">
         <div>
@@ -54,6 +58,15 @@
         </div>
         <label class="cursor-pointer"><input type="checkbox" id="opt-hover"> <span data-i18n>Auto-render when hovering the top bar</span></label>
         <label class="cursor-pointer"><input type="checkbox" id="opt-loop"> <span data-i18n>Loop playback</span></label>
+        <div>
+          <div class="font-bold mb-1" data-i18n>MIDI output</div>
+          <div class="flex gap-2 items-center">
+            <select id="midi-out" class="min-w-0 flex-1 border border-gray-500 rounded-lg px-1 py-0.5 bg-white"><option value="" data-i18n>Off</option></select>
+            <button id="btn-midi-find" data-i18n class="px-2 py-0.5 border border-gray-500 rounded-lg hover:bg-black hover:text-white disabled:opacity-30">Find ports</button>
+          </div>
+          <div id="midi-note" class="text-sm text-gray-500" data-i18n>Sends the notes to a MIDI port while playing. Tuned with pitch bend, a different bend on each channel, range 2 semitones</div>
+          <label class="cursor-pointer block"><input type="checkbox" id="opt-midimute"> <span data-i18n>Mute the built-in sound while sending MIDI</span></label>
+        </div>
         <div>
           <div class="font-bold mb-1" data-i18n>Language</div>
           <label class="block cursor-pointer"><input type="radio" name="uilang" value="auto"> <span data-i18n>Auto</span></label>
